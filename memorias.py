@@ -332,7 +332,7 @@ def m_vial(E, Q, ruta):
     geo = lambda i: Q["geocelda_factor"] if (Q["geocelda"] == "base" and i == 1) or (Q["geocelda"] == "subbase" and i == len(capas) - 1) else 1.0
     tabla(d, ["Capa", "Espesor (cm)", "Coef. a", "Factor geocelda", "Aporte a SN"], [[c[0], float(c[1] * 100), float(c[2]), float(geo(i)), float(c[1] / 0.0254 * c[2] * c[3] * geo(i))] for i, c in enumerate(capas)],
           [3.3, 0.9, 0.7, 0.9, 0.8], tam=8)
-    sn = sum(c[1] / 0.0254 * c[2] * c[3] * geo(i) for i, c in enumerate(capas))
+    sn = round(sum(c[1] / 0.0254 * c[2] * c[3] * geo(i) for i, c in enumerate(capas)), 2)  # mismo redondeo que el libro de calculo
     mr = 1500 * Q["cbr"]
     lw = Q["confiabilidad_zr"] * Q["so"] + 9.36 * math.log10(sn + 1) - 0.2 + math.log10(Q["dpsi"] / 2.7) / (0.4 + 1094 / (sn + 1) ** 5.19) + 2.32 * math.log10(mr) - 8.07
     par(d, "Revision por el metodo AASHTO 93 para pavimento flexible: numero estructural SN = %.2f; modulo resiliente de la subrasante Mr = 1,500 x CBR = %s psi; "

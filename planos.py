@@ -1026,7 +1026,7 @@ def calc_re(E, Q, nodos, segs, ady):
         while padre.get(k):
             u, i = padre[k]
             mt.add(i); k = u
-    lum, cir = [], []
+    lum, cir, lum_calle = [], [], {}
     for v in V:  # alumbrado: todas las calles, del inicio al final
         g = v["geom"]
         if g.length < 5:
@@ -1039,10 +1039,13 @@ def calc_re(E, Q, nodos, segs, ady):
             if sd not in lados:
                 lados[sd] = lado(g, sd * (v["arroyo"] / 2 + 0.4))
             lum.append(lados[sd].interpolate(min(max(s_ / g.length, 0.02), 0.98), normalized=True).coords[0])
+            lum_calle[v.get("calle", v["id"])] = lum_calle.get(v.get("calle", v["id"]), 0) + 1
         cir += list(lados.values())
     for c in E["finales"]:
         lum.append((c[0], c[1] + 0.01))
-    return dict(tr=tr, mt=sorted(mt), lum=lum, cir=cir, acc=acc, total=tot, bt=bt, reg=reg, de=de)
+    if E["finales"]:
+        lum_calle["Remates de retorno"] = len(E["finales"])
+    return dict(tr=tr, mt=sorted(mt), lum=lum, lum_calle=lum_calle, cir=cir, acc=acc, total=tot, bt=bt, reg=reg, de=de)
 
 
 def _trafos(pl, E, Q, nodos, R, capa="RE-TRANSFORMADOR"):
@@ -1065,11 +1068,12 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
     for n, c in (("RE-MEDIA-TENSION", 1), ("RE-TRANSFORMADOR", 6), ("RE-REGISTRO-MT", 4), ("RE-ACOMETIDA", 1), ("CUADRO", 7)):
         pl.capa(n, c)
     pl.base()
-    lmt = 0.0
+    lmt, regmt = 0.0, set()
     for i in R["mt"]:
         g = lado(segs[i]["geom"], -2.5)
-        pl.linea(g.coords, "RE-MEDIA-TENSION"); lmt += g.length
+        pl.linea(g.coords, "RE-MEDIA-TENSION"); lmt += segs[i].get("long", g.length)  # misma longitud que la memoria: por el eje del tramo
         for q in (g.interpolate(0.0), g.interpolate(1.0, normalized=True)):
+            regmt.add((round(q.x), round(q.y)))  # un registro por punto, aunque lo compartan dos tramos
             pl.linea([(q.x - 0.8, q.y - 0.8), (q.x + 0.8, q.y - 0.8), (q.x + 0.8, q.y + 0.8), (q.x - 0.8, q.y + 0.8)], "RE-REGISTRO-MT", True)
     filas = _trafos(pl, E, Q, nodos, R)
     for t in R["tr"]:
@@ -1080,7 +1084,7 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
     pl.texto("ACOMETIDA EN MEDIA TENSION (punto de conexion por confirmar con CFE)", xa, ya - 6, 1.8, "RE-ACOMETIDA")
     y = pl.tabla(x0, E["site"].bounds[3], filas, [24, 30, 38, 40, 30, 60], "CUADRO", hf=5.5, ht=2.3)
     pl.tabla(x0, y - 12, [["RESUMEN DE MEDIA TENSION"], ["CONCEPTO", "VALOR"], ["Demanda total (kVA)", float(R["total"] * Q["kva_viv"])], ["Transformadores de %d kVA" % Q["kva_trafo"], len(R["tr"])],
-                          ["Linea subterranea de media tension (m)", float(lmt)], ["Registros de media tension", 2 * len(R["mt"])]], [110, 45], "CUADRO")
+                          ["Linea subterranea de media tension (m)", float(lmt)], ["Registros de media tension", len(regmt)]], [110, 45], "CUADRO")
     pl.notas(x0, y - 75, "NOTAS (a cotejar con la factibilidad de CFE)", [
         "1. Media tension subterranea 200 A, 23 kV: conductor de aluminio XLP calibre 1/0 para 25 kV (NRF-024) en tubo PAD RD-19 de 51 mm.",
         "2. Neutro: cable de acero recubierto de cobre (ACS) No. 9, 7 alambres, norma CFE E0000-33, enterrado en la zanja.",
@@ -1143,9 +1147,7 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
     nl = len(R["lum"])
     fa = [["RESUMEN DE ALUMBRADO PUBLICO"], ["CONCEPTO", "VALOR"], ["Luminarias LED de %d W en poste" % Q["w_lum"], nl], ["Separacion maxima (m)", float(Q["sep_lum"])],
           ["Circuitos de alumbrado (m)", float(lal)], ["Carga de alumbrado (kW)", float(nl * Q["w_lum"] / 1000)]]
-    per = {}
-    for v in E["vias"]:
-        per[v.get("calle", v["id"])] = per.get(v.get("calle", v["id"]), 0) + max(2 if v["long"] > 20 else 1, int(math.ceil(v["long"] / Q["sep_lum"])) + 1)
+    per = R.get("lum_calle", {})  # el desglose por calle sale del mismo conteo que el total
     y = pl.tabla(x0, E["site"].bounds[3], fa, [110, 45], "CUADRO")
     y = pl.notas(x0, y - 14, "NOTAS (a cotejar con el municipio)", [
         "1. Luminaria LED de 60 W, 220 V, en brazo metalico de 1.50 m sobre poste metalico conico circular de 7 m, con dado de concreto de 40 x 40 x 80 cm.",

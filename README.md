@@ -8,7 +8,7 @@ Programas en Python que, a partir de un DXF con el polígono del predio y sus cu
 
 ## Ejemplo
 
-Resultado sobre el predio de muestra incluido en `ejemplos/predio_ejemplo.dxf` (un terreno inventado de 9.4 hectáreas): 386 lotes H4-U, 16 % de cesión.
+Resultado sobre el predio de muestra incluido en `ejemplos/predio_ejemplo.dxf` (un terreno inventado de 9.4 hectáreas): 385 lotes H4-U, 16 % de cesión.
 
 ![Lotificación del predio de ejemplo](docs/lotificacion.jpg)
 
@@ -89,12 +89,12 @@ El resto está en `DEF` al inicio de `planos.py` (dotación, Manning, diámetros
 
 - Cesión para destinos del 16 % del área bruta; todo lo verde cuenta como cesión.
 - Frente y superficie mínimos por zona, según el Reglamento Estatal de Zonificación de Jalisco.
-- Un solo eje vial en el ingreso, calles cerradas con retorno de remate recto.
+- Un solo eje vial en el ingreso, calles cerradas con retorno de remate recto; el retorno deja 9 m de radio de arroyo.
 - Franja de 10 m junto a cauces y cuerpos de agua.
 - Casa club colindando con área de cesión.
 - Infraestructura limitada al 0.5 % del área.
 - Todas las redes (agua, drenaje, media y baja tensión, alumbrado) corren solo por vialidad o área de cesión, nunca sobre lotes.
-- Rasantes sin cambios de sentido dentro de un tramo, con curvas verticales en los quiebres.
+- Rasantes sin cambios de sentido dentro de un tramo, con curvas verticales en los quiebres; la avenida usa curvas más largas que las calles locales (K de 4 en cresta y 9 en columpio contra 3 y 6; valores de referencia por confirmar con la norma aplicable).
 - Los cadenamientos a cada 20 m aparecen solo en el plano de rasantes.
 
 ## Archivos

@@ -40,13 +40,13 @@ DEF = {
     "cesion_pct": 16.0, "cesion_ubicacion": "auto", "residual_min_acd": 400.0,
     "comercial_pct": 0.0,
     "retorno_largo_ladera": 280.0, "rampa_cada_factor": 1.7, "tren_extra": True, "rampa_extremo": False, "rampa_extremo_holgura": 30.0, "tren_extra_min": 45.0, "tren_extra_liga_max": 160.0,
-    "sendero_lotes_min": 2.0, "infra_max_pct": 0.5, "franja_servicio": 3.0, "franja_desnivel": 1.0, "franja_alcance": 130.0, "rasante_sin_columpios": True, "rasante_nivelacion_max": 4.0, "rasante_piv_min": 60.0, "kv_cresta": 3.0, "kv_columpio": 6.0, "cv_min": 20.0, "despeje_acceso": 60.0, "manzana_min_lotes": 10, "retorno_lotes": "recto", "retorno_lotes_n": 4, "casa_club_sep": 110.0, "circuito_max_ha": 5.0, "pend_min": 0.5, "talud": 1.5, "altura_max_talud": 3.0,
+    "sendero_lotes_min": 2.0, "infra_max_pct": 0.5, "franja_servicio": 3.0, "franja_desnivel": 1.0, "franja_alcance": 130.0, "rasante_sin_columpios": True, "rasante_nivelacion_max": 4.0, "rasante_piv_min": 60.0, "kv_cresta": 3.0, "kv_columpio": 6.0, "kv_cresta_avenida": 4.0, "kv_columpio_avenida": 9.0, "cv_min": 20.0, "despeje_acceso": 60.0, "manzana_min_lotes": 10, "retorno_lotes": "recto", "retorno_lotes_n": 4, "casa_club_sep": 110.0, "circuito_max_ha": 5.0, "pend_min": 0.5, "talud": 1.5, "altura_max_talud": 3.0,
     "capa_afectacion": "AFECT|VIAL-EXIST|VIALIDAD-EXIST", "afectacion_seccion": 20.0, "lotes_en_afectacion": True,
     "senderos_pct": 6.0, "sendero_cada": 150.0, "estac_fondo": 5.5,
     "glorieta_radio": 14.0, "bulevar_largo_max": 160.0, "redondeo_circuito": 15.0,
     "casa_club_cada": None, "infra_pct": 1.0, "ptar": False, "ptar_m2": 600.0,
     "meta_vendible": [56.0, 65.0], "meta_vialidad": [19.0, 23.0],
-    "manzana_largo": 180.0, "radio_esquina": 5.0, "radio_retorno": 9.0, "retorno_largo_max": 150.0,
+    "manzana_largo": 180.0, "radio_esquina": 5.0, "radio_retorno": 10.2, "retorno_largo_max": 150.0,
     "fondo_max_factor": 1.35, "lotes_en_colectora": True, "lotes_en_ligas": True,
     "pend_max_local": 10.0, "organico": 0.6, "semilla": 1, "variantes_organico": 4, "fases": 3,
     "acceso": None, "capa_poligono": None, "capa_curvas": None, "capa_cotas": None, "celda": None,
@@ -1377,7 +1377,8 @@ def rasantes(S):
             g1, g2 = (zp - za) / sp_, (zb - zp) / (Lg - sp_)
             A_ = abs(g2 - g1) * 100
             if A_ > 0.3:
-                K_ = P["kv_cresta"] if g2 < g1 else P["kv_columpio"]
+                av_ = "_avenida" if v.get("tipo") == "C" else ""  # la avenida se recorre mas rapido: pide curva mas larga
+                K_ = P["kv_cresta" + av_] if g2 < g1 else P["kv_columpio" + av_]
                 Lcv = min(max(P["cv_min"], K_ * A_), 2 * min(sp_, Lg - sp_))
                 s0_ = sp_ - Lcv / 2
                 m_ = (sx >= s0_) & (sx <= sp_ + Lcv / 2)

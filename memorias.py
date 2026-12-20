@@ -1,0 +1,471 @@
+#!/usr/bin/env python3
+"""Memorias de calculo (Word) y cuadros de areas (Excel, formato de las tablas entregadas al municipio).
+Uso: python3 memorias.py salida/PROYECTO_estado.pkl --out memorias [--params planos.json]
+Parte del mismo estado de la lotificacion y de los mismos calculos que planos.py."""
+import argparse, json, math, os, pickle, sys
+import numpy as np
+from shapely.geometry import Point
+from shapely.ops import unary_union
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import planos as PL
+
+F = "Century Gothic"
+
+
+# ------------------------------------------------------------------ utilerias de Word
+def doc_nuevo(titulo, proyecto):
+    from docx import Document
+    from docx.shared import Pt, Inches, RGBColor
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    d = Document()
+    s = d.sections[0]
+    s.page_width, s.page_height = Inches(8.5), Inches(11)
+    s.left_margin = s.right_margin = s.top_margin = s.bottom_margin = Inches(1)
+    st = d.styles["Normal"]
+    st.font.name, st.font.size = F, Pt(11)
+    st.element.rPr.rFonts.set("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}eastAsia", F)
+    for n, sz in (("Heading 1", 14), ("Heading 2", 12), ("Title", 18)):
+        h = d.styles[n]
+        h.font.name, h.font.size, h.font.bold = F, Pt(sz), True
+        h.font.color.rgb = RGBColor(0x1F, 0x38, 0x64)
+        h.element.rPr.rFonts.set("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}ascii", F)
+        h.element.rPr.rFonts.set("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}hAnsi", F)
+    p = d.add_paragraph(style="Title"); p.add_run("MEMORIA DE CALCULO")
+    p = d.add_paragraph(); r = p.add_run(titulo); r.bold = True; r.font.size = Pt(14)
+    p = d.add_paragraph(); r = p.add_run("Fraccionamiento: %s" % proyecto); r.font.size = Pt(12)
+    p = d.add_paragraph(); r = p.add_run("Anteproyecto para revision y tramite de factibilidad. No sustituye el proyecto ejecutivo firmado por el perito responsable."); r.italic = True; r.font.size = Pt(9)
+    pie = s.footer.paragraphs[0]
+    pie.text = "%s  |  %s" % (proyecto, titulo)
+    pie.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for r in pie.runs:
+        r.font.size, r.font.name = Pt(8), F
+    return d
+
+
+def h1(d, t):
+    d.add_heading(t, level=1)
+
+
+def h2(d, t):
+    d.add_heading(t, level=2)
+
+
+def par(d, t, negr=False):
+    from docx.shared import Pt
+    p = d.add_paragraph()
+    r = p.add_run(t); r.bold = negr
+    p.paragraph_format.space_after = Pt(6)
+    return p
+
+
+def vin(d, items):
+    for t in items:
+        d.add_paragraph(t, style="List Bullet")
+
+
+def tabla(d, enc, filas, anchos=None, tam=8):
+    from docx.shared import Pt, Inches, RGBColor
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    t = d.add_table(rows=1, cols=len(enc))
+    t.style = "Table Grid"
+    for j, c in enumerate(enc):
+        cel = t.rows[0].cells[j]
+        cel.text = ""
+        r = cel.paragraphs[0].add_run(str(c)); r.bold = True; r.font.size = Pt(tam); r.font.color.rgb = RGBColor(255, 255, 255)
+        sh = OxmlElement("w:shd"); sh.set(qn("w:val"), "clear"); sh.set(qn("w:color"), "auto"); sh.set(qn("w:fill"), "1F3864")
+        cel._tc.get_or_add_tcPr().append(sh)
+    tr = t.rows[0]._tr
+    trPr = tr.get_or_add_trPr(); th = OxmlElement("w:tblHeader"); th.set(qn("w:val"), "true"); trPr.append(th)  # el encabezado se repite en cada pagina
+    for f in filas:
+        cs = t.add_row().cells
+        for j, v in enumerate(f):
+            cs[j].text = ""
+            num = isinstance(v, (int, float)) and not isinstance(v, bool)
+            txt = (format(v, ",.2f") if isinstance(v, float) else str(v))
+            if isinstance(v, float) and v < 0:
+                txt = "(%s)" % format(-v, ",.2f")
+            r = cs[j].paragraphs[0].add_run(txt); r.font.size = Pt(tam)
+            if num:
+                cs[j].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    if anchos:
+        for row in t.rows:
+            for j, w in enumerate(anchos):
+                row.cells[j].width = Inches(w)
+    d.add_paragraph()
+    return t
+
+
+def firmas(d):
+    d.add_paragraph()
+    tabla(d, ["Elaboro", "Reviso", "Perito responsable / cedula"], [["", "", ""], ["Nombre y firma", "Nombre y firma", "Nombre, firma y registro"]], [2.1, 2.1, 2.3], tam=9)
+
+
+def supuestos(d, lista):
+    h1(d, "Supuestos y pendientes que deben confirmarse")
+    par(d, "Los siguientes datos no provienen de una factibilidad ni de un plano autorizado. Deben sustituirse por el dato oficial antes de ingresar el proyecto:")
+    vin(d, lista)
+
+
+# ------------------------------------------------------------------ memorias
+def m_agua(E, Q, nodos, segs, A, ruta):
+    d = doc_nuevo("RED DE AGUA POTABLE", E["P"]["proyecto"])
+    pob = A["total"] * Q["hab_viv"]
+    qmed = pob * Q["dotacion"] / 86400
+    h1(d, "1. Objeto")
+    par(d, "Justificar el gasto de diseno, los diametros y las presiones disponibles de la red de distribucion de agua potable del fraccionamiento, dibujada en el plano AP-01.")
+    h1(d, "2. Datos de proyecto")
+    tabla(d, ["Concepto", "Valor", "Unidad"], [["Viviendas (incluye equivalentes de comercio y casa club)", float(A["total"]), "viv"], ["Densidad de poblacion", float(Q["hab_viv"]), "hab/viv"],
+          ["Poblacion de proyecto", float(pob), "hab"], ["Dotacion", float(Q["dotacion"]), "l/hab/dia"], ["Coeficiente de variacion diaria", float(Q["cvd"]), ""],
+          ["Coeficiente de variacion horaria", float(Q["cvh"]), ""], ["Coeficiente de Hazen-Williams", float(Q["hw_c"]), ""],
+          ["Presion minima / maxima admisible", "%d / %d" % (Q["pres_min"], Q["pres_max"]), "mca"]], [3.6, 1.4, 1.5], tam=9)
+    h1(d, "3. Criterios y referencias")
+    vin(d, ["Densidad y dotacion: valores de proyecto editables en los parametros (por omision 5 hab/viv y 300 l/hab/dia).",
+            "Coeficientes de variacion, presiones admisibles y velocidades: Manual de Agua Potable, Alcantarillado y Saneamiento (MAPAS) de CONAGUA.",
+            "Diametros y piezas: valores de proyecto editables (lineas de 102 mm y ramales de 76 mm, valvulas de seccionamiento, piezas de fierro fundido).",
+            "Toda la red corre por vialidad, en la parte baja de la banqueta; solo las tomas llegan al frente de cada lote."])
+    h1(d, "4. Gastos de diseno")
+    par(d, "Gasto medio: Qmed = P x D / 86,400.   Gasto maximo diario: QMD = Qmed x CVd.   Gasto maximo horario: QMH = QMD x CVh.")
+    tabla(d, ["Gasto", "Valor (l/s)"], [["Medio diario", float(qmed)], ["Maximo diario", float(qmed * Q["cvd"])], ["Maximo horario (diseno de la red)", float(qmed * Q["cvd"] * Q["cvh"])]], [3.6, 1.6], tam=9)
+    par(d, "Volumen de regulacion estimado: %s m3 (30 %% del volumen del dia de maxima demanda; se afina con la ley de demandas del organismo operador)." % format(qmed * Q["cvd"] * 86.4 * 0.3, ",.2f"))
+    h1(d, "5. Funcionamiento hidraulico")
+    par(d, "La red es abierta y se alimenta por gravedad desde un tanque de regulacion en el punto mas alto. Cada tramo conduce el gasto maximo horario de las viviendas que tiene aguas abajo. "
+           "La perdida por friccion se calcula con Hazen-Williams: hf = 10.674 x Q^1.852 x L / (C^1.852 x D^4.871). El diametro se elige para que la velocidad no pase de %.1f m/s." % Q["v_ap"])
+    filas = []
+    for r in A["rows"]:
+        s = segs[r["seg"]]
+        v = r["q"] / 1000 / (math.pi * r["d"] ** 2 / 4)
+        filas.append([s["id"], E["vias"][s["via"]].get("calle", ""), float(s["long"]), float(r["acum"]), float(r["q"]), int(round(r["d"] * 1000)), float(v), float(r["hf"]), float(r["pres"])])
+    tabla(d, ["Tramo", "Calle", "L (m)", "Viv. acum.", "Q (l/s)", "D (mm)", "V (m/s)", "hf (m)", "Presion (mca)"], filas, [0.6, 1.2, 0.6, 0.7, 0.6, 0.6, 0.6, 0.6, 0.8], tam=7)
+    pr = [r["pres"] for r in A["rows"]]
+    fuera = sum(1 for p in pr if p > Q["pres_max"] or p < Q["pres_min"])
+    h1(d, "6. Resultados")
+    vin(d, ["Longitud de red: %s m." % format(sum(segs[r["seg"]]["long"] for r in A["rows"]), ",.2f"), "Presion disponible: de %.2f a %.2f mca." % (min(pr), max(pr)),
+            "Cruceros fuera del intervalo admisible: %d. Donde la carga rebasa la maxima se indica valvula reductora de presion (VRP) en el plano." % fuera,
+            "Cota piezometrica en el tanque: %.2f m." % A["piez"][A["fuente"]]])
+    supuestos(d, ["Fuente de abastecimiento y ubicacion del tanque: se supuso un tanque en el punto alto con %.0f m de carga. Falta la factibilidad del organismo operador con el punto y la presion de conexion." % Q["carga_fuente"],
+                  "Zonas de presion: con el desnivel del predio se requieren valvulas reductoras o dos zonas; su ubicacion final depende de la fuente real.",
+                  "No se cotejo contra los lineamientos tecnicos vigentes del organismo operador (SIAPA u otro segun el municipio)."])
+    firmas(d); d.save(ruta)
+
+
+def m_sanitario(E, Q, nodos, segs, D, ruta):
+    d = doc_nuevo("RED DE ALCANTARILLADO SANITARIO", E["P"]["proyecto"])
+    pob = D["total"] * Q["hab_viv"]
+    qm = pob * Q["dotacion"] * Q["aportacion"] / 86400
+    M = 3.8 if pob < 1000 else max(2.17, 1 + 14 / (4 + math.sqrt(pob / 1000)))
+    h1(d, "1. Objeto")
+    par(d, "Justificar los gastos, diametros, pendientes y profundidades de la red de alcantarillado sanitario dibujada en el plano DS-01.")
+    h1(d, "2. Datos de proyecto")
+    tabla(d, ["Concepto", "Valor", "Unidad"], [["No. de viviendas (incluye equivalentes)", float(D["total"]), "viv"], ["Densidad de poblacion", float(Q["hab_viv"]), "hab/viv"], ["Poblacion", float(pob), "hab"],
+          ["Dotacion", float(Q["dotacion"]), "l/hab/dia"], ["Aportacion (%d %% de la dotacion)" % round(100 * Q["aportacion"]), float(Q["dotacion"] * Q["aportacion"]), "l/hab/dia"], ["Sistema", "Separado", ""],
+          ["Formulas", "Harmon y Manning", ""], ["Coeficiente de Harmon", float(M), ""], ["Coeficiente de seguridad", float(Q["seguridad"]), ""], ["Rugosidad de Manning", float(Q["manning"]), ""],
+          ["Gasto medio", float(qm), "l/s"], ["Gasto minimo", float(max(Q["q_min"], 0.5 * qm)), "l/s"], ["Gasto maximo instantaneo", float(qm * M), "l/s"],
+          ["Gasto maximo extraordinario", float(qm * M * Q["seguridad"]), "l/s"], ["Material", "PVC serie 20 metrico", ""], ["Sitio de vertido", "Planta de tratamiento", ""]], [3.6, 1.4, 1.5], tam=9)
+    h1(d, "3. Criterios y referencias")
+    vin(d, ["Datos de proyecto, material, diametro minimo de 25 cm, descargas de 15 cm y tipos de pozo: criterios de proyecto editables en los parametros.",
+            "Metodo: MAPAS de CONAGUA. Gasto medio Qmed = P x Ap / 86,400; Harmon M = 1 + 14 / (4 + raiz(P/1000)), con 3.8 para menos de 1,000 habitantes; Qmax inst = M x Qmed; Qmax ext = Cs x Qmax inst.",
+            "Capacidad a tubo lleno con Manning: Q = (0.312 / n) x D^(8/3) x S^(1/2). Velocidad entre 0.60 y 5.00 m/s; la pendiente del tubo se limita con caidas en pozos.",
+            "Colchon minimo de %.2f m y profundidad maxima de pozo comun de %.2f m." % (Q["colchon"], Q["prof_max"]),
+            "Toda la red corre por vialidad o por la franja de servicio en area de cesion. Ninguna linea cruza lotes."])
+    h1(d, "4. Funcionamiento hidraulico por tramo")
+    filas = []
+    for r in D["rows"]:
+        s = segs[r["seg"]]
+        sl = min((r["iu"] - r["idn"]) / s["long"], (4.5 * Q["manning"] / ((r["d"] / 4) ** (2 / 3))) ** 2)
+        qll = 0.312 / Q["manning"] * r["d"] ** (8 / 3) * math.sqrt(max(sl, 1e-6)) * 1000
+        p_ = r["acum"] * Q["hab_viv"]
+        Mi = 3.8 if p_ < 1000 else max(2.17, 1 + 14 / (4 + math.sqrt(p_ / 1000)))
+        qe = p_ * Q["dotacion"] * Q["aportacion"] / 86400 * Mi * Q["seguridad"]
+        filas.append([s["id"], "PV-%02d" % nodos[r["up"]]["num"], "PV-%02d" % nodos[r["dn"]]["num"], float(s["long"]), float(r["acum"]), float(qe), float(1000 * sl), int(round(r["d"] * 100)), float(qll),
+                      float(qll / 1000 / (math.pi * r["d"] ** 2 / 4)), float(r["zd"] - r["idn"])])
+    tabla(d, ["Tramo", "Pozo ini.", "Pozo fin", "L (m)", "Viv. acum.", "Q ext (l/s)", "S (mil.)", "D (cm)", "Q lleno (l/s)", "V (m/s)", "Prof. fin (m)"], filas,
+          [0.6, 0.6, 0.6, 0.5, 0.6, 0.6, 0.55, 0.45, 0.65, 0.5, 0.6], tam=7)
+    e = D["em"]
+    par(d, "Emisor a la planta (EM-01): %.2f m de longitud, %d cm de diametro, recibe %.0f viviendas equivalentes." % (e["long"], round(e["d"] * 100), e["acum"]))
+    h1(d, "5. Carcamos de bombeo")
+    if D["carc"]:
+        par(d, "Quedan %d puntos bajos que no alcanzan salida por gravedad sin rebasar la profundidad admisible. Se resuelven con carcamo y linea a presion por la misma calle:" % len(D["carc"]))
+        tabla(d, ["Carcamo", "Pozo", "Viviendas", "Llega a", "L a presion (m)", "Desnivel (m)"],
+              [[c["id"], "PV-%02d" % nodos[c["nodo"]]["num"], float(c["viv"]), "PV-%02d" % nodos[c["dest"]]["num"], float(c["long"]), float(c["desnivel"])] for c in D["carc"]], [0.9, 0.8, 0.9, 0.8, 1.3, 1.1], tam=8)
+    else:
+        par(d, "Toda la red descarga por gravedad; no se requieren carcamos.")
+    h1(d, "6. Resultados")
+    prof = max((nodos[k]["zr"] - v for k, v in D["inv"].items() if v < 1e8), default=0.0)
+    vin(d, ["Atarjeas y colectores por vialidad: %s m." % format(sum(segs[r["seg"]]["long"] for r in D["rows"] if segs[r["seg"]]["via"] >= 0), ",.2f"),
+            "Colector por franja de servicio en area de cesion: %s m." % format(sum(segs[r["seg"]]["long"] for r in D["rows"] if segs[r["seg"]]["via"] < 0), ",.2f"),
+            "Pozos de visita: %d. Profundidad maxima: %.2f m." % (len(nodos), prof), "Descargas domiciliarias: %d." % len(E["lotes"])])
+    supuestos(d, ["El colector de la franja de servicio rodea el predio y pasa junto a la zona federal del cuerpo de agua: requiere permiso o un trazo mas corto.",
+                  "La capacidad y el tipo de planta de tratamiento no estan disenados; solo se ubica y se le lleva el gasto.",
+                  "Faltan los perfiles de la red y los detalles constructivos de pozos, caidas y descargas.",
+                  "No se cotejo contra los lineamientos tecnicos vigentes del organismo operador."])
+    firmas(d); d.save(ruta)
+
+
+def m_pluvial(E, Q, nodos, segs, ady, ruta):
+    d = doc_nuevo("ESCURRIMIENTOS Y GASTO PLUVIAL", E["P"]["proyecto"])
+    A = E["res"]["bruta"] / 1e4
+    qp = 2.778 * Q["c_esc"] * Q["i_lluvia"] * A
+    bajos = [k for k in nodos if all(nodos[w]["zr"] >= nodos[k]["zr"] - 0.05 for w, _ in ady.get(k, []))]
+    h1(d, "1. Objeto")
+    par(d, "Estimar el gasto pluvial del predio y mostrar el sentido de escurrimiento de las vialidades con la rasante propuesta, dibujado en el plano ESC-01.")
+    h1(d, "2. Metodo")
+    par(d, "Metodo racional: Q = 2.778 x C x i x A, con Q en l/s, i en mm/h y A en hectareas.")
+    tabla(d, ["Concepto", "Valor", "Unidad"], [["Area del predio", float(A), "ha"], ["Coeficiente de escurrimiento", float(Q["c_esc"]), ""], ["Intensidad de lluvia de diseno", float(Q["i_lluvia"]), "mm/h"],
+          ["Gasto pluvial total", float(qp), "l/s"]], [3.6, 1.4, 1.5], tam=9)
+    h1(d, "3. Escurrimiento por vialidad")
+    par(d, "Cada tramo escurre de su extremo alto a su extremo bajo con la pendiente de la rasante propuesta. Las rasantes no tienen columpios dentro de un tramo; "
+           "quedan %d puntos bajos en los nodos de la red, donde se propone boca de tormenta." % len(bajos))
+    filas = []
+    for s in segs:
+        if s["via"] < 0:
+            continue
+        za, zb = nodos[s["a"]]["zr"], nodos[s["b"]]["zr"]
+        filas.append([s["id"], E["vias"][s["via"]].get("calle", ""), float(s["long"]), float(max(za, zb)), float(min(za, zb)), float(100 * abs(za - zb) / s["long"])])
+    tabla(d, ["Tramo", "Calle", "L (m)", "Cota alta (m)", "Cota baja (m)", "Pendiente (%)"], filas, [0.8, 1.6, 0.8, 1.1, 1.1, 1.0], tam=8)
+    supuestos(d, ["Intensidad de lluvia de %.0f mm/h y coeficiente de %.2f: son valores de anteproyecto; se sustituyen por las isoyetas y el periodo de retorno que fije el organismo operador." % (Q["i_lluvia"], Q["c_esc"]),
+                  "No se disenaron colectores pluviales ni obras de retencion; solo el sentido de escurrimiento y el gasto total.",
+                  "Falta el estudio hidrologico del cauce federal que cruza el predio."])
+    firmas(d); d.save(ruta)
+
+
+def m_electrica(E, Q, nodos, segs, R, ruta):
+    d = doc_nuevo("RED ELECTRICA: MEDIA TENSION, BAJA TENSION Y ALUMBRADO PUBLICO", E["P"]["proyecto"])
+    dem = R["total"] * Q["kva_viv"]
+    lmt = sum(segs[i]["long"] for i in R["mt"])
+    h1(d, "1. Objeto")
+    par(d, "Justificar la demanda, el numero y la capacidad de transformadores, los circuitos de baja tension y el alumbrado publico, dibujados en los planos MT-01, BT-01 y AL-01.")
+    h1(d, "2. Criterios y referencias")
+    vin(d, ["Especificaciones de materiales y obra civil: criterios de proyecto editables, a cotejar con la factibilidad de CFE (transformador pedestal monofasico clase 25 kV, "
+            "conductor de aluminio XLP 1/0 en ducto PAD, registros de media y baja tension, luminaria LED de 60 W en poste de 7 m).",
+            "Toda la red es subterranea y corre por vialidad. Los transformadores y registros van en banqueta, en el lindero entre dos lotes. Solo la acometida llega al frente del lote.",
+            "Caida de tension maxima en baja tension: %.1f %%. Carga maxima de transformador: %d %% de su capacidad." % (Q["dv_max"], round(100 * Q["carga_trafo"]))])
+    h1(d, "3. Demanda y transformadores")
+    tabla(d, ["Concepto", "Valor", "Unidad"], [["Viviendas (incluye equivalentes)", float(R["total"]), "viv"], ["Demanda por vivienda", float(Q["kva_viv"]), "kVA"], ["Demanda total", float(dem), "kVA"],
+          ["Capacidad por transformador", float(Q["kva_trafo"]), "kVA"], ["Transformadores", len(R["tr"]), "pieza"], ["Capacidad instalada", float(len(R["tr"]) * Q["kva_trafo"]), "kVA"]], [3.6, 1.4, 1.5], tam=9)
+    par(d, "Los lotes se agrupan por calle y cadenamiento; cada grupo tiene su transformador en la banqueta de esa misma calle.")
+    tabla(d, ["Transf.", "Calle", "Viviendas", "Demanda (kVA)", "Capacidad (kVA)", "Carga (%)"],
+          [["T-%02d" % (j + 1), t.get("calle") or "comercio", float(t["viv"]), float(t["viv"] * Q["kva_viv"]), float(Q["kva_trafo"]), float(100 * t["viv"] * Q["kva_viv"] / Q["kva_trafo"])] for j, t in enumerate(R["tr"])],
+          [0.7, 1.7, 0.9, 1.1, 1.1, 0.9], tam=8)
+    h1(d, "4. Media tension")
+    imt = dem / (math.sqrt(3) * 23.0)
+    dvmt = 100 * math.sqrt(3) * imt * (0.69 * 0.9 + 0.17 * 0.436) * (lmt / 1000) / 23000
+    par(d, "Sistema subterraneo de 200 A a 23 kV con conductor de aluminio XLP calibre 1/0. Corriente con la demanda total: I = S / (1.732 x V) = %.2f A, muy por debajo de la capacidad del sistema. "
+           "Caida de tension tomando toda la longitud de la red (%s m) como si fuera un solo alimentador: %.3f %%." % (imt, format(lmt, ",.2f"), dvmt))
+    par(d, "La red es radial por la avenida, con derivaciones a cada calle cerrada. Los transformadores se especifican para operacion en anillo, pero el cierre del anillo requiere un segundo punto de alimentacion de CFE.")
+    h1(d, "5. Baja tension")
+    par(d, "Circuitos monofasicos 240/120 V por los dos paramentos de la calle. Cada circuito sale del transformador en dos ramales; se revisa el mas cargado con la carga repartida: "
+           "caida (%) = 100 x 2 x I x R x Leq / 240, con I = lotes x kVA x 1000 / 240 y Leq = la mitad del largo del ramal mas el cruce de calle.")
+    cir = [b for b in R["bt"] if not b.get("liga")]
+    tabla(d, ["Circuito", "Transf.", "Calle", "Lotes", "L equiv. (m)", "I (A)", "Conductor", "Caida (%)"],
+          [["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"], int(b["lotes"]), float(b["leq"]), float(b["amp"]), b["cable"], float(b["dv"])] for i, b in enumerate(cir)],
+          [0.65, 0.6, 1.3, 0.5, 0.8, 0.6, 1.3, 0.7], tam=7)
+    par(d, "Caida maxima: %.2f %%. Circuitos que rebasan el limite: %d. Registros de baja tension: %d (uno por cada cuatro lotes, aproximadamente)." % (
+        max([b["dv"] for b in cir] or [0]), sum(1 for b in cir if b["dv"] > Q["dv_max"]), len(R["reg"])))
+    h1(d, "6. Alumbrado publico")
+    nl = len(R["lum"])
+    il = Q["w_lum"] / 220.0
+    r6 = 2.16  # ohm/km, aluminio calibre 6 AWG
+    n_c = next((n for n in range(30, 3, -1) if 100 * 2 * (n * il) * r6 * (n * Q["sep_lum"] / 2 / 1000) / 220 <= 3.0), 4)
+    par(d, "Luminarias LED de %d W a 220 V en poste metalico de 7 m, a no mas de %.0f m entre si, en todas las calles." % (Q["w_lum"], Q["sep_lum"]))
+    tabla(d, ["Concepto", "Valor", "Unidad"], [["Luminarias", nl, "pieza"], ["Carga instalada", float(nl * Q["w_lum"] / 1000), "kW"], ["Corriente por luminaria", float(il), "A"],
+          ["Luminarias maximas por circuito (caida de 3 % con Al XLP calibre 6)", n_c, "pieza"], ["Circuitos de alumbrado necesarios", math.ceil(nl / n_c), "circuito"]], [3.9, 1.1, 1.5], tam=9)
+    supuestos(d, ["Demanda de %.1f kVA por vivienda: no viene en los planos de referencia; la fija CFE en las bases de diseno." % Q["kva_viv"],
+                  "Punto de conexion y disponibilidad de carga en media tension: falta la factibilidad de CFE.",
+                  "Resistencias de conductor tomadas de valores tipicos; se confirman con la ficha del fabricante.",
+                  "Faltan el calculo de corto circuito, la coordinacion de protecciones, el sistema de tierras y el estudio fotometrico del alumbrado.",
+                  "El proyecto electrico debe firmarlo una unidad de verificacion o perito autorizado; esta memoria es de anteproyecto."])
+    firmas(d); d.save(ruta)
+
+
+def m_vial(E, Q, ruta):
+    d = doc_nuevo("RASANTES, TERRACERIAS Y PAVIMENTOS", E["P"]["proyecto"])
+    J = E.get("jerarq") or {}
+    capas = PL.PAVIMENTOS[Q["pavimento"]]
+    h1(d, "1. Objeto")
+    par(d, "Justificar las rasantes propuestas, el movimiento de tierras y la estructura de pavimento, dibujados en los planos N-R-01 y PAV-01.")
+    h1(d, "2. Criterios de rasante")
+    vin(d, ["Cada tramo es una tangente de pendiente uniforme, o dos cuando eso ahorra terracerias. No se admiten bordos (subir para volver a bajar) ni columpios dentro de un tramo.",
+            "Pendiente maxima segun la jerarquia de la vialidad (Reglamento Estatal de Zonificacion de Jalisco) y minima de %.1f %% para escurrimiento." % E["P"].get("pend_min", 0.5),
+            "En cada cambio de pendiente se proyecta una curva vertical parabolica de longitud L = K x A, con K minimo de %.0f en cresta y %.0f en columpio y longitud minima de %.0f m." % (
+                E["P"].get("kv_cresta", 3), E["P"].get("kv_columpio", 6), E["P"].get("cv_min", 20)),
+            "El nivel de rasante es el del pavimento terminado en el eje y es la referencia para todas las ingenierias."])
+    h1(d, "3. Rasantes por tramo")
+    filas = []
+    for v in E["vias"]:
+        if v["long"] < 5:
+            continue
+        cv = v.get("cv")
+        filas.append([v["id"], v.get("calle", ""), float(v["long"]), float(v["perfil"][0][2]), float(v["perfil"][-1][2]), float(v.get("ras_max", 0.0)), float(J.get(v["jer"], {}).get("pend", 10.0)),
+                      ("%s L=%.0f K=%.1f" % (cv["tipo"], cv["L"], cv["K"])) if cv else "tangente unica"])
+    tabla(d, ["Tramo", "Calle", "L (m)", "Cota ini.", "Cota fin", "Pend. max (%)", "Permitida (%)", "Curva vertical"], filas, [0.5, 1.2, 0.6, 0.75, 0.75, 0.75, 0.75, 1.3], tam=7)
+    h1(d, "4. Terracerias")
+    esp = sum(c[1] for c in capas)
+    par(d, "Se calculan hasta la subrasante (rasante menos %.2f m de estructura), con taludes %.1f:1, por el metodo del promedio de areas extremas a cada 20 m. "
+           "El detalle por cadenamiento esta en la hoja TERRACERIAS de la memoria en Excel." % (esp, Q["talud"]))
+    filas, tc, tt = [], 0.0, 0.0
+    for v in E["vias"]:
+        pf = v.get("perfil") or []
+        if v["long"] < 5 or len(pf) < 2:
+            continue
+        sp_ = np.linspace(0, v["long"], len(pf))
+        zt_, zr_ = np.array([q[1] for q in pf]), np.array([q[2] for q in pf]) - esp
+        est = list(np.arange(0, v["long"], 20.0)) + [v["long"]]
+        ac, at = [], []
+        for s_ in est:
+            a, b = float(np.interp(s_, sp_, zt_)), float(np.interp(s_, sp_, zr_))
+            a, b = round(a, 2), round(b, 2)
+            hc, ht = max(0.0, a - b), max(0.0, b - a)
+            ac.append(hc * (v["R"] + Q["talud"] * hc)); at.append(ht * (v["R"] + Q["talud"] * ht))
+        vc = sum((ac[i] + ac[i + 1]) / 2 * (est[i + 1] - est[i]) for i in range(len(est) - 1))
+        vt = sum((at[i] + at[i + 1]) / 2 * (est[i + 1] - est[i]) for i in range(len(est) - 1))
+        tc += vc; tt += vt
+        filas.append([v["id"], v.get("calle", ""), float(v["long"]), float(v.get("h_corte", 0.0)), float(v.get("h_relleno", 0.0)), float(vc), float(vt)])
+    filas.append(["TOTAL", "", float(sum(f[2] for f in filas)), "", "", float(tc), float(tt)])
+    tabla(d, ["Tramo", "Calle", "L (m)", "Corte max (m)", "Terraplen max (m)", "Corte (m3)", "Terraplen (m3)"], filas, [0.6, 1.3, 0.7, 0.9, 1.0, 1.0, 1.1], tam=8)
+    hm = max(max(v.get("h_corte", 0), v.get("h_relleno", 0)) for v in E["vias"])
+    par(d, "Altura maxima de corte o terraplen en el eje: %.2f m. Con alturas mayores de 3 m se requiere muro de contencion o estudio de estabilidad de taludes." % hm, negr=True)
+    h1(d, "5. Estructura de pavimento")
+    par(d, "Pavimento propuesto: %s." % Q["pavimento"])
+    geo = lambda i: Q["geocelda_factor"] if (Q["geocelda"] == "base" and i == 1) or (Q["geocelda"] == "subbase" and i == len(capas) - 1) else 1.0
+    tabla(d, ["Capa", "Espesor (cm)", "Coef. a", "Factor geocelda", "Aporte a SN"], [[c[0], float(c[1] * 100), float(c[2]), float(geo(i)), float(c[1] / 0.0254 * c[2] * c[3] * geo(i))] for i, c in enumerate(capas)],
+          [3.3, 0.9, 0.7, 0.9, 0.8], tam=8)
+    sn = sum(c[1] / 0.0254 * c[2] * c[3] * geo(i) for i, c in enumerate(capas))
+    mr = 1500 * Q["cbr"]
+    lw = Q["confiabilidad_zr"] * Q["so"] + 9.36 * math.log10(sn + 1) - 0.2 + math.log10(Q["dpsi"] / 2.7) / (0.4 + 1094 / (sn + 1) ** 5.19) + 2.32 * math.log10(mr) - 8.07
+    par(d, "Revision por el metodo AASHTO 93 para pavimento flexible: numero estructural SN = %.2f; modulo resiliente de la subrasante Mr = 1,500 x CBR = %s psi; "
+           "la estructura resiste W18 = %s ejes equivalentes, contra %s de diseno en la avenida y %s en las calles locales." % (
+               sn, format(mr, ",.0f"), format(10 ** lw, ",.0f"), format(Q["esal"][0], ",.0f"), format(Q["esal"][1], ",.0f")))
+    if Q["geocelda"]:
+        par(d, "Geocelda de confinamiento en la capa de %s, sobre geotextil separador. Se recomienda en la base porque confina el material granular justo bajo la superficie, "
+               "donde la pendiente y los terraplenes tienden a desplazarlo." % Q["geocelda"])
+    supuestos(d, ["CBR de la subrasante de %.0f %% y transito de diseno: son supuestos; se sustituyen con el estudio de mecanica de suelos y el aforo." % Q["cbr"],
+                  "El empedrado y el adoquin no tienen coeficiente estructural propio en AASHTO 93; el valor usado es un equivalente que debe validarse.",
+                  "El factor de mejora por geocelda (%.2f) es de anteproyecto; lo define el fabricante con su metodo de diseno." % Q["geocelda_factor"],
+                  "Los cambios de pendiente en los cruces de calle con la avenida todavia no llevan curva vertical.",
+                  "Las alturas de corte y terraplen de este trazo son altas; conviene evaluar una traza mas pegada a las curvas de nivel antes de pasar a ejecutivo."])
+    firmas(d); d.save(ruta)
+
+
+# ------------------------------------------------------------------ cuadros de areas en el formato de las tablas del municipio
+def cuadros(E, Q, ruta):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    wb = Workbook()
+    f0, fb = Font(name=F, size=10), Font(name=F, size=10, bold=True)
+    fe = Font(name=F, size=10, bold=True, color="FFFFFF"); ft = Font(name=F, size=13, bold=True)
+    rell = PatternFill("solid", fgColor="1F3864")
+    bd = Border(*(Side(style="thin", color="BFBFBF"),) * 4)
+    num = '#,##0.00;(#,##0.00)'
+
+    def enc(ws, r, cols, anchos):
+        for j, (c, a) in enumerate(zip(cols, anchos)):
+            x = ws.cell(r, j + 1, c); x.font, x.fill, x.border = fe, rell, bd
+            x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            ws.column_dimensions[x.column_letter].width = a
+
+    def fila(ws, r, vals, negr=False, pct=()):
+        for j, v in enumerate(vals):
+            x = ws.cell(r, j + 1, v); x.font, x.border = (fb if negr else f0), bd
+            if isinstance(v, (int, float)) or (isinstance(v, str) and v.startswith("=")):
+                x.number_format = "0.00%" if j in pct else num
+
+    uso = E["P"]["zona"]
+    lot = sorted(E["lotes"], key=lambda l: (l["mz"], l["num"]))
+    # --- Tabla de Manzanas (manzana, lote, uso, superficie)
+    wm = wb.active; wm.title = "Tabla de Manzanas"
+    enc(wm, 1, ["No. Manzana", "No. Lote", "Uso", "Superficie (m2)", "Frente (m)"], [14, 10, 10, 16, 12])
+    for i, l in enumerate(lot):
+        fila(wm, 2 + i, ["MZN-%02d" % l["mz"], int(l["num"].split("-L")[1]), uso, round(l["area"], 2), round(l.get("frente", 0.0), 2)])
+    ul = 1 + len(lot)
+    fila(wm, ul + 1, ["Total", "=COUNTA(B2:B%d)" % ul, "", "=ROUND(SUM(D2:D%d),2)" % ul], negr=True)
+    # --- Habitacional por manzana
+    wh = wb.create_sheet("Habitacional")
+    wh["A1"] = "Habitacional %s" % uso; wh["A1"].font = ft
+    enc(wh, 2, ["Manzana", "Total de Lotes", "Superficie m2", "Lote promedio m2", "Lote menor m2", "Lote mayor m2"], [14, 14, 16, 16, 14, 14])
+    mzs = sorted({l["mz"] for l in lot})
+    for i, m in enumerate(mzs):
+        r = 3 + i
+        fila(wh, r, ["MZN-%02d" % m, "=COUNTIF('Tabla de Manzanas'!$A$2:$A$%d,A%d)" % (ul, r), "=ROUND(SUMIF('Tabla de Manzanas'!$A$2:$A$%d,A%d,'Tabla de Manzanas'!$D$2:$D$%d),2)" % (ul, r, ul),
+                     "=IF(B%d>0,ROUND(C%d/B%d,2),0)" % (r, r, r), round(min(l["area"] for l in lot if l["mz"] == m), 2), round(max(l["area"] for l in lot if l["mz"] == m), 2)])
+    uh = 2 + len(mzs)
+    fila(wh, uh + 1, ["Total", "=SUM(B3:B%d)" % uh, "=ROUND(SUM(C3:C%d),2)" % uh, "=IF(B%d>0,ROUND(C%d/B%d,2),0)" % (uh + 1, uh + 1, uh + 1)], negr=True)
+
+    def lista(nombre, tit, clave, geoms, col):
+        ws = wb.create_sheet(nombre)
+        ws["A1"] = tit; ws["A1"].font = ft
+        enc(ws, 2, [col, "Superficie m2"], [16, 18])
+        for i, g in enumerate(geoms):
+            fila(ws, 3 + i, ["%s-%02d" % (clave, i + 1), round(g.area, 2)])
+        u = 2 + max(len(geoms), 1)
+        fila(ws, u + 1, ["Total", "=ROUND(SUM(B3:B%d),2)" % u], negr=True)
+        return "'%s'!B%d" % (nombre, u + 1)
+
+    ref_acd = lista("Tabla ACD", "ACD (areas de cesion para destinos: franjas, parques, ribera, isletas y planta)", "ACD", list(E["acd"]) + list(E["islas"]) + list(E["ptar"]), "ACD")
+    ref_cb = lista("Comercio Barrial", "Comercio Barrial", "CB", E["cb"], "CB")
+    ref_inu = lista("IN-U", "Infraestructura Urbana", "IN-U", E["inu"], "IN-U")
+    ref_cc = lista("Casa Club", "Casa club (area privativa)", "CC", E["cc"], "CC")
+    # --- Vialidad por calle
+    wv = wb.create_sheet("Tabla Vialidad")
+    wv["A1"] = "Vialidad"; wv["A1"].font = ft
+    enc(wv, 2, ["Vialidad", "Superficie m2", "Longitud m", "Seccion m"], [34, 18, 14, 12])
+    hecho, r = None, 3
+    por = {}
+    for v in E["vias"]:
+        if v["long"] >= 5:
+            por.setdefault(v.get("calle", v["id"]), []).append(v)
+    for nom, vs in por.items():
+        g = unary_union([v["geom"].buffer(v["R"] / 2, cap_style="flat") for v in vs]).intersection(E["site"])
+        if hecho is not None:
+            g = g.difference(hecho)
+        hecho = g if hecho is None else hecho.union(g)
+        fila(wv, r, [nom.title(), round(g.area, 2), round(sum(v["long"] for v in vs), 2), round(vs[0]["R"], 2)]); r += 1
+    fila(wv, r, ["Retornos, glorieta e intersecciones", "=ROUND(B%d-SUM(B3:B%d),2)" % (r + 1, r - 1)]); r += 1
+    fila(wv, r, ["Total", round(E["res"]["vialidad"], 2), "=ROUND(SUM(C3:C%d),2)" % (r - 2)], negr=True)
+    ref_v = "'Tabla Vialidad'!B%d" % r
+    # --- Tabla General
+    wg = wb.create_sheet("Tabla General", 0)
+    wg["A1"] = "Cuadro de Superficies"; wg["A1"].font = ft
+    wg["A2"] = E["P"]["proyecto"]; wg["A2"].font = fb
+    enc(wg, 4, ["Concepto", "Superficie m2", "% del area bruta"], [52, 18, 16])
+    filas = [("Area bruta", round(E["res"]["bruta"], 2)), ("Area de restriccion (zona federal y afectaciones)", round(E["res"]["restriccion"], 2)), ("Area neta", "=ROUND(B5-B6,2)"),
+             ("Habitacional (%s)" % uso, "='Habitacional'!C%d" % (uh + 1)), ("Casa club (privativa)", "=" + ref_cc), ("Comercio Barrial (CB)", "=" + ref_cb), ("Vialidad (V)", "=" + ref_v),
+             ("Infraestructura Urbana (IN-U)", "=" + ref_inu), ("Areas de cesion para destinos (ACD)", "=" + ref_acd), ("Zonas sin calle que las sirva", round(E["res"].get("residual", 0.0), 2))]
+    for i, (c, v) in enumerate(filas):
+        fila(wg, 5 + i, [c, v, "=B%d/$B$5" % (5 + i)], pct=(2,))
+    fila(wg, 15, ["TOTAL (restriccion + usos)", "=ROUND(B6+SUM(B8:B14),2)", "=B15/$B$5"], negr=True, pct=(2,))
+    fila(wg, 16, ["Diferencia contra el area bruta", "=ROUND(B5-B15,2)"])
+    fila(wg, 18, ["Cesion requerida (16 % del area bruta)", "=ROUND(B5*0.16,2)"]); fila(wg, 19, ["Cesion del proyecto", "=B13", "=B19/$B$5"], pct=(2,))
+    fila(wg, 20, ["Vendible / privativo (habitacional + casa club + comercio)", "=ROUND(B8+B9+B10,2)", "=B20/$B$5"], pct=(2,))
+    fila(wg, 21, ["Numero de lotes habitacionales", "='Habitacional'!B%d" % (uh + 1)])
+    wb.save(ruta)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("estado"); ap.add_argument("--out", default="memorias"); ap.add_argument("--params")
+    a = ap.parse_args()
+    E = pickle.load(open(a.estado, "rb"))
+    Q = dict(PL.DEF)
+    if a.params:
+        Q.update(json.load(open(a.params, encoding="utf-8")))
+    os.makedirs(a.out, exist_ok=True)
+    base = os.path.join(a.out, E["P"]["proyecto"].replace(" ", "_"))
+    nodos, segs, ady = PL.red(E, Q)
+    A = PL.calc_ap(E, Q, nodos, segs, ady)
+    R = PL.calc_re(E, Q, nodos, segs, ady)
+    nS, sS, aS = PL.red_ds(E, Q, nodos, segs, ady)
+    D = PL.calc_ds(E, Q, nS, sS, aS)
+    m_agua(E, Q, nodos, segs, A, base + "_memoria_agua_potable.docx")
+    m_sanitario(E, Q, nS, sS, D, base + "_memoria_alcantarillado_sanitario.docx")
+    m_pluvial(E, Q, nodos, segs, ady, base + "_memoria_pluvial.docx")
+    m_electrica(E, Q, nodos, segs, R, base + "_memoria_electrica.docx")
+    m_vial(E, Q, base + "_memoria_rasantes_y_pavimentos.docx")
+    cuadros(E, Q, base + "_cuadros_de_areas.xlsx")
+    print("memorias y cuadros en", a.out)
+
+
+if __name__ == "__main__":
+    main()

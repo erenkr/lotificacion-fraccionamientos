@@ -1,0 +1,4 @@
+{"proyecto": "EJEMPLO", "zona": "H4-U", "modo": "auto", "lote": {"frente": 6.0, "fondo": 20.0},
+ "colectora": {"jerarquia": "subcolectora", "arroyo": 10.6, "banqueta": 1.2, "lados_banqueta": 2},
+ "local": {"jerarquia": "local", "arroyo": 7.6, "banqueta": 1.2, "lados_banqueta": 2},
+ "comercial_pct": 4.0, "manzana_min_lotes": 6, "variantes_organico": 3, "ptar": true}

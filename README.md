@@ -102,3 +102,7 @@ El resto está en `DEF` al inicio de `planos.py` (dotación, Manning, diámetros
 | `trazo_organico.py` | Lectura del DXF y funciones de trazo que usa `motor.py` |
 | `planos.py` | Planos de urbanización y libro de cálculo en Excel |
 | `memorias.py` | Memorias en Word y cuadros de áreas en Excel |
+
+## Licencia
+
+MIT. Ver el archivo `LICENSE`.

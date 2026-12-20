@@ -1890,6 +1890,8 @@ def main():
     ap.add_argument("dxf"); ap.add_argument("--params"); ap.add_argument("--out", default="salida")
     a = ap.parse_args()
     P = T.merge(DEF, json.load(open(a.params, encoding="utf-8")) if a.params else {})
+    if P["zona"] not in ZONAS:
+        sys.exit("ERROR: la zona '%s' no existe. Zonas validas: %s." % (P["zona"], ", ".join(ZONAS)))
     Z = ZONAS[P["zona"]]
     L = P["lote"]
     L["frente_min"] = max(L["frente_min"] or 0, Z["frente"])

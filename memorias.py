@@ -146,7 +146,7 @@ def m_agua(E, Q, nodos, segs, A, ruta):
             "Cruceros fuera del intervalo admisible: %d. Donde la carga rebasa la maxima se indica valvula reductora de presion (VRP) en el plano." % fuera,
             "Cota piezometrica en el tanque: %.2f m." % A["piez"][A["fuente"]]])
     supuestos(d, ["Fuente de abastecimiento y ubicacion del tanque: se supuso un tanque en el punto alto con %.0f m de carga. Falta la factibilidad del organismo operador con el punto y la presion de conexion." % Q["carga_fuente"],
-                  "Zonas de presion: con el desnivel del predio se requieren valvulas reductoras o dos zonas; su ubicacion final depende de la fuente real.",
+                  ("Zonas de presion: la carga rebasa la maxima admisible en %d cruceros; se requieren valvulas reductoras o dos zonas, y su ubicacion final depende de la fuente real." % fuera) if fuera else "Zonas de presion: con la fuente supuesta todas las presiones quedan dentro del intervalo admisible; debe revisarse tambien la presion estatica cuando se conozca la fuente real.",
                   "No se cotejo contra los lineamientos tecnicos vigentes del organismo operador (SIAPA u otro segun el municipio)."])
     firmas(d); d.save(ruta)
 
@@ -252,7 +252,7 @@ def m_electrica(E, Q, nodos, segs, R, ruta):
     h1(d, "4. Media tension")
     imt = dem / (math.sqrt(3) * 23.0)
     dvmt = 100 * math.sqrt(3) * imt * (0.69 * 0.9 + 0.17 * 0.436) * (lmt / 1000) / 23000
-    par(d, "Sistema subterraneo de 200 A a 23 kV con conductor de aluminio XLP calibre 1/0. Corriente con la demanda total: I = S / (1.732 x V) = %.2f A, muy por debajo de la capacidad del sistema. "
+    par(d, "Sistema subterraneo de 200 A a 23 kV con conductor de aluminio XLP calibre 1/0. El troncal se calcula como trifasico balanceado; los transformadores son monofasicos y deben repartirse entre las tres fases, reparto que este anteproyecto todavia no asigna. Corriente con la demanda total: I = S / (1.732 x V) = %.2f A, muy por debajo de la capacidad del sistema. "
            "Caida de tension tomando toda la longitud de la red (%s m) como si fuera un solo alimentador: %.3f %%." % (imt, format(lmt, ",.2f"), dvmt))
     par(d, "La red es radial por la avenida, con derivaciones a cada calle cerrada. Los transformadores se especifican para operacion en anillo, pero el cierre del anillo requiere un segundo punto de alimentacion de CFE.")
     h1(d, "5. Baja tension")
@@ -345,7 +345,7 @@ def m_vial(E, Q, ruta):
                   "El empedrado y el adoquin no tienen coeficiente estructural propio en AASHTO 93; el valor usado es un equivalente que debe validarse.",
                   "El factor de mejora por geocelda (%.2f) es de anteproyecto; lo define el fabricante con su metodo de diseno." % Q["geocelda_factor"],
                   "Los cambios de pendiente en los cruces de calle con la avenida todavia no llevan curva vertical.",
-                  "Las alturas de corte y terraplen de este trazo son altas; conviene evaluar una traza mas pegada a las curvas de nivel antes de pasar a ejecutivo."])
+                  ("Las alturas de corte y terraplen de este trazo son altas (%.2f m); conviene evaluar una traza mas pegada a las curvas de nivel antes de pasar a ejecutivo." % hm) if hm > 3 else ("La altura maxima de corte o terraplen en el eje es de %.2f m; no requiere muro de contencion por altura." % hm)])
     firmas(d); d.save(ruta)
 
 

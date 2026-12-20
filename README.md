@@ -19,6 +19,7 @@ Resultado sobre el predio de muestra incluido en `ejemplos/predio_ejemplo.dxf` (
 Esto es una herramienta de **anteproyecto**. Los resultados son un punto de partida y deben ser revisados, corregidos y firmados por los profesionales responsables antes de cualquier trámite u obra. En particular:
 
 - Los parámetros de cálculo (dotación, habitantes por vivienda, kVA por vivienda, intensidad de lluvia, CBR, tránsito) son valores por omisión y deben sustituirse con las factibilidades del organismo operador y de CFE, y con el estudio de mecánica de suelos.
+- La capacidad de conducción de los cables de baja tensión (120, 155 y 250 A) es un valor de referencia para aluminio a 75 °C; debe confirmarse con la NOM-001-SEDE y los factores de agrupamiento y temperatura.
 - Las terracerías pueden resultar altas en predios con ladera, porque la traza usa calles rectas.
 - No genera perfiles de drenaje ni detalles constructivos.
 - En predios chicos, el pie de plano puede encimarse con los cuadros largos (pozos de visita, rasantes); hay que reacomodarlo en el DXF.
@@ -54,6 +55,8 @@ python planos.py salida/lot/EJEMPLO_estado.pkl --out salida/planos \
 python memorias.py salida/lot/EJEMPLO_estado.pkl --out salida/memorias \
     --params ejemplos/parametros_planos.json
 ```
+
+El paso 1 deja un archivo `_estado.pkl` que usan los pasos 2 y 3. Es un archivo pickle de Python: abre solo los que generaste tú, nunca uno que te manden, porque un pickle ajeno puede ejecutar código en tu equipo.
 
 El paso 1 tarda unos tres minutos con el predio de ejemplo; el paso 2, cerca de un minuto.
 

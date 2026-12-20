@@ -19,7 +19,7 @@ PAVIMENTOS = {  # capas de arriba hacia abajo: (nombre, espesor en m, coeficient
                 ("Subbase compactada al 95 %", 0.15, 0.11, 1.0)]}
 
 DEF = dict(pavimento="empedrado", geocelda="base", geocelda_factor=1.3, esal=[200000.0, 50000.0], cbr=5.0, confiabilidad_zr=-0.674, so=0.45, dpsi=2.2, bombeo=2.0, talud=1.5,
-           cables_bt=[["Al XLP 1/0 AWG", 0.66], ["Al XLP 3/0 AWG", 0.42], ["Al XLP 350 kcmil", 0.20]],
+           cables_bt=[["Al XLP 1/0 AWG", 0.66, 120.0], ["Al XLP 3/0 AWG", 0.42, 155.0], ["Al XLP 350 kcmil", 0.20, 250.0]],
            hab_viv=5.0, dotacion=300.0, cvd=1.40, cvh=1.55, aportacion=0.80, manning=0.010, q_min=1.5, seguridad=1.5, hw_c=150.0,
            carga_fuente=15.0, contra_tol=2.0, ef_bomba=0.6, d_imp=0.100, c_esc=0.75, i_lluvia=80.0, pres_min=10.0, pres_max=50.0, kva_viv=1.5, kva_trafo=100.0, dv_max=3.0, contra=60.0, carga_trafo=0.80,
            w_lum=60.0, sep_lum=30.0, tramo_max=80.0, colchon=0.90, s_min=0.004, prof_max=5.5,
@@ -718,7 +718,9 @@ def calc_ds(E, Q, nodos, segs, ady):
         v = 1e9
         if k not in pila:
             for r in entra.get(k, []):
-                calc(r, pila + (k,)); v = min(v, r["idn"])
+                calc(r, pila + (k,))
+                if r.get("acum", 0.0) > 0:  # un tramo sin aportacion no obliga a profundizar aguas abajo
+                    v = min(v, r["idn"])
         mi[k] = v
         return v
 
@@ -999,9 +1001,13 @@ def calc_re(E, Q, nodos, segs, ady):
                 cruce = (vv["R"] - 1.6) if sd != med["sd"] else 0.0
                 peor = max(((n_ad, L_ad), (n_at, L_at)), key=lambda t: t[0] * t[1])
                 amp = peor[0] * Q["kva_viv"] * 1000 / 240.0
-                leq = cruce + peor[1] / 2 + fr / 2
-                cal = next((c for c in Q["cables_bt"] if 100 * 2 * amp * c[1] * leq / 1000 / 240 <= Q["dv_max"]), Q["cables_bt"][-1])
-                bt.append(dict(tr=jt, geom=ln, lotes=len(dd), nram=peor[0], leq=leq, amp=amp, cable=cal[0], r=cal[1], calle=calle, dv=100 * 2 * amp * cal[1] * leq / 1000 / 240))
+                amp_tot = (n_ad + n_at) * Q["kva_viv"] * 1000 / 240.0
+                # el cruce de calle lleva la corriente de los dos ramales: se pondera en la longitud equivalente
+                leq = cruce * (amp_tot / amp if amp > 0 else 1.0) + peor[1] / 2 + fr / 2
+                imax = amp_tot if cruce > 0 else amp
+                capc = lambda c: c[2] if len(c) > 2 else 1e9
+                cal = next((c for c in Q["cables_bt"] if 100 * 2 * amp * c[1] * leq / 1000 / 240 <= Q["dv_max"] and imax <= capc(c)), Q["cables_bt"][-1])
+                bt.append(dict(tr=jt, geom=ln, lotes=len(dd), nram=peor[0], leq=leq, amp=amp, imax=imax, cap=capc(cal), cable=cal[0], r=cal[1], calle=calle, dv=100 * 2 * amp * cal[1] * leq / 1000 / 240))
     nom = E["P"]["lote"]["frente"] * E["P"]["lote"]["fondo"]
     for g in E["cb"]:  # el comercio lleva sus propios transformadores, en su frente de calle
         eq = round(g.area / nom, 1)
@@ -1112,7 +1118,7 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
     cir = [b for b in R["bt"] if not b.get("liga")]
     fc = [["CIRCUITOS DE BAJA TENSION 240/120 V"], ["CIRC.", "TRANSF.", "CALLE", "LOTES", "LONG. EQUIV. (m)", "CORRIENTE (A)", "CONDUCTOR", "CAIDA (%)", "ESTATUS"]]
     for i, b in enumerate(cir):
-        fc.append(["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"][:16], int(b["lotes"]), float(b["leq"]), float(b["amp"]), b["cable"], float(b["dv"]), "CUMPLE" if b["dv"] <= Q["dv_max"] else "REVISAR"])
+        fc.append(["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"][:16], int(b["lotes"]), float(b["leq"]), float(b["amp"]), b["cable"], float(b["dv"]), "CUMPLE" if b["dv"] <= Q["dv_max"] and b.get("imax", 0) <= b.get("cap", 1e9) else "REVISAR"])
     fb = [["RESUMEN DE BAJA TENSION"], ["CONCEPTO", "VALOR"], ["Circuitos de baja tension (m)", float(lbt)], ["Caida de tension maxima (%)", float(max([b["dv"] for b in cir] or [0]))],
           ["Circuitos que rebasan %.1f %%" % Q["dv_max"], sum(1 for b in cir if b["dv"] > Q["dv_max"])], ["Registros de baja tension (cajas)", len(R["reg"])],
           ["Acometidas a lote", len(E["lotes"])], ["Lotes por registro (promedio)", float(len(E["lotes"]) / max(len(R["reg"]), 1))]]
@@ -1439,13 +1445,13 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
     fila(we, ue + 6, ["Circuitos de baja tension", round(sum(b["geom"].length for b in R["bt"]), 2), "m"]); fila(we, ue + 7, ["Registros de baja tension", len(R["reg"]), "pieza"])
     wt = wb.create_sheet("BAJA_TENSION")
     hoja(wt, "CAIDA DE TENSION EN CIRCUITOS DE BAJA TENSION 240/120 V (carga repartida)",
-         ["Circuito", "Transformador", "Calle", "Lotes", "Lotes del ramal mas cargado", "Longitud equivalente (m)", "Corriente (A)", "Conductor", "Resistencia (ohm/km)", "Caida de tension (%)", "Limite (%)", "Estatus"],
-         [10, 13, 18, 9, 12, 13, 12, 20, 12, 12, 10, 12])
+         ["Circuito", "Transformador", "Calle", "Lotes", "Lotes del ramal mas cargado", "Longitud equivalente (m)", "Corriente (A)", "Conductor", "Resistencia (ohm/km)", "Caida de tension (%)", "Limite (%)", "Estatus", "Corriente maxima del circuito (A)", "Capacidad del conductor (A)"],
+         [10, 13, 18, 9, 12, 13, 12, 20, 12, 12, 10, 12, 14, 14])
     cirs = [b for b in R["bt"] if not b.get("liga")]
     for i, b in enumerate(cirs):
         k = 5 + i
         fila(wt, k, ["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"], b["lotes"], b.get("nram", b["lotes"]), round(b["leq"], 2), "=ROUND(E%d*PARAMETROS!$B$17*1000/240,2)" % k,
-                     b["cable"], b["r"], "=ROUND(100*2*G%d*I%d*F%d/1000/240,2)" % (k, k, k), Q["dv_max"], '=IF(J%d<=K%d,"CUMPLE","REVISAR")' % (k, k)], azul=(8, 10))
+                     b["cable"], b["r"], "=ROUND(100*2*G%d*I%d*F%d/1000/240,2)" % (k, k, k), Q["dv_max"], '=IF(AND(J%d<=K%d,M%d<=N%d),"CUMPLE","REVISAR")' % (k, k, k, k), round(b.get("imax", b["amp"]), 2), b.get("cap", 0.0) if b.get("cap", 1e9) < 1e8 else ""], azul=(8, 10, 13))
     # --- terracerias por estacion a cada 20 m (hasta la subrasante, con taludes)
     capas = PAVIMENTOS[Q["pavimento"]]
     wx = wb.create_sheet("TERRACERIAS")

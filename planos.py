@@ -624,9 +624,100 @@ def red_ds(E, Q, nodos, segs, ady):
 
 
 # ------------------------------------------------------------------ drenaje sanitario: solo por vialidades
+# parametros hidraulicos adicionales (editables en el json de parametros). Los que son de norma van como supuesto a confirmar con el organismo operador.
+DEF.update(llenado_max=0.80, v_min_ds=0.30, v_max_ds=5.0, vrp_salida=20.0, v_imp_min=0.6, v_imp_max=1.5, diam_imp=[0.100, 0.150, 0.200, 0.250, 0.300],
+           arranques_max=6.0, celeridad=400.0, pres_trabajo_imp=100.0, tr_pluvial=10.0, dur_lluvia=10.0)
+N_LL = 94  # la tabla de relaciones hidraulicas llega a y/D = 0.94 (gasto maximo de la seccion circular)
+
+
+def harmon(p):
+    return 3.8 if p < 1000 else max(2.17, 1 + 14 / (4 + math.sqrt(p / 1000)))
+
+
+def q_rel(y):
+    """Q / Q tubo lleno de un tubo circular con tirante relativo y/D (Manning, n constante)."""
+    if y <= 0:
+        return 0.0
+    th = 2 * math.acos(1 - 2 * min(y, 1.0))
+    return round((th - math.sin(th)) ** (5 / 3) / (2 * math.pi * th ** (2 / 3)), 5)
+
+
+def v_rel(y):
+    """V / V tubo lleno con tirante relativo y/D."""
+    if y <= 0:
+        return 0.0
+    th = 2 * math.acos(1 - 2 * min(y, 1.0))
+    return ((th - math.sin(th)) / th) ** (2 / 3)
+
+
+def llenado(x):
+    """Tirante relativo y/D para x = Q / Q tubo lleno, interpolando en la misma tabla de paso 0.01 que lleva la hoja
+    REL_HIDRAULICAS de la memoria; 1.0 significa que el tubo ya trabaja lleno o a presion."""
+    if x >= q_rel(N_LL / 100.0):
+        return 1.0
+    i = max(j for j in range(N_LL) if q_rel(j / 100.0) <= x)
+    q0, q1 = q_rel(i / 100.0), q_rel((i + 1) / 100.0)
+    return i / 100.0 + (x - q0) / (q1 - q0) * 0.01
+
+
+def hid_ds(Q, r, L):
+    """Funcionamiento de un tramo: tubo lleno y tubo parcialmente lleno a gasto minimo y a gasto maximo extraordinario.
+    No recorta pendiente ni velocidad: lo que rebasa un limite se reporta en r["obs"] y el estatus queda en REVISAR."""
+    p = r["acum"] * Q["hab_viv"]
+    qmed = p * Q["dotacion"] * Q["aportacion"] / 86400.0
+    qmin, qext = max(Q["q_min"], 0.5 * qmed), qmed * harmon(p) * Q["seguridad"]
+    s = max((r["iu"] - r["idn"]) / L, 1e-6)
+    qll = 0.312 / Q["manning"] * r["d"] ** (8 / 3) * math.sqrt(s) * 1000
+    vll = qll / 1000 / (math.pi * r["d"] ** 2 / 4)
+    ymin, yext = round(llenado(qmin / qll), 2), round(llenado(qext / qll), 2)
+    vmin, vext = vll * v_rel(ymin), vll * v_rel(yext)
+    obs = []
+    if yext > Q["llenado_max"] + 1e-9:
+        obs.append("llenado")
+    if round(vmin, 2) < Q["v_min_ds"]:
+        obs.append("velocidad minima")
+    if round(vext, 2) > Q["v_max_ds"]:
+        obs.append("velocidad maxima")
+    if round(max(r["zu"] - r["iu"], r["zd"] - r["idn"]), 2) > Q["prof_max"]:
+        obs.append("profundidad")
+    r.update(s=s, qmed=qmed, qmin=qmin, qext=qext, qll=qll, vll=vll, ymin=ymin, yext=yext, vmin=vmin, vext=vext, obs=obs)
+    return r
+
+
+def hid_carcamo(Q, c):
+    """Carcamo: gasto de bombeo, diametro de impulsion por velocidad, volumen util, arranques por hora y golpe de ariete
+    (Joukowsky, cierre instantaneo: estimacion preliminar)."""
+    p = c["viv"] * Q["hab_viv"]
+    qmed = p * Q["dotacion"] * Q["aportacion"] / 86400.0
+    qmi = qmed * harmon(p)
+    area = lambda d: math.pi * d * d / 4
+    qb = max(qmi, Q["v_imp_min"] * area(Q["d_imp"]) * 1000)  # la bomba da al menos el gasto que mantiene la velocidad minima en el diametro minimo
+    cand = [d for d in Q["diam_imp"] if d >= Q["d_imp"] - 1e-9] or [Q["d_imp"]]
+    d = next((x for x in cand if qb / 1000 / area(x) <= Q["v_imp_max"]), cand[-1])
+    v = qb / 1000 / area(d)
+    hf = 10.674 * (qb / 1000) ** 1.852 / (Q["hw_c"] ** 1.852 * d ** 4.871) * c["long"]
+    cdt = c["desnivel"] + hf
+    vol = 3600.0 / Q["arranques_max"] * qb / 4 / 1000  # m3: volumen minimo para no rebasar los arranques por hora
+    tc = (vol * 1000 / qmed + vol * 1000 / (qb - qmed)) / 60 if 0 < qmed < qb else 0.0
+    dh = Q["celeridad"] * v / 9.81
+    obs = []
+    if not (Q["v_imp_min"] - 0.005 <= v <= Q["v_imp_max"] + 0.005):
+        obs.append("velocidad")
+    if tc and 60 / tc > Q["arranques_max"] + 0.005:
+        obs.append("arranques")
+    if cdt + dh > Q["pres_trabajo_imp"]:
+        obs.append("golpe de ariete")
+    c.update(qmed=qmed, qmi=qmi, qb=qb, d=d, v=v, hf=hf, cdt=cdt, hp=qb * cdt / (76 * Q["ef_bomba"]), vol=vol, tc=tc, arr=60 / tc if tc else 0.0, dh=dh, pmax=cdt + dh, obs=obs)
+    return c
+
+
 def calc_ds(E, Q, nodos, segs, ady):
     """Toda la tuberia corre por las calles. Cada tramo escurre hacia su extremo bajo; donde una calle termina mas baja
-    que su salida se coloca un carcamo de bombeo con linea a presion por la misma calle hasta donde vuelve la gravedad."""
+    que su salida se coloca un carcamo de bombeo con linea a presion por la misma calle hasta donde vuelve la gravedad.
+    La contrapendiente se controla acumulada: si la profundidad que resulta en un pozo rebasa prof_max, el tramo que la
+    provoca se desvia a un vecino mas bajo o, si no lo hay, la cuenca se corta ahi con un carcamo. Los tramos sin
+    viviendas acumuladas no se construyen, y un tramo que no es la salida de su pozo alto arranca en su propia cabeza
+    de atarjea (ningun pozo queda con dos salidas)."""
     z = lambda k: nodos[k]["zr"]
     UL = unary_union([l["geom"] for l in E["lotes"]]).buffer(-0.3)
     if E["ptar"]:
@@ -641,128 +732,188 @@ def calc_ds(E, Q, nodos, segs, ady):
     for k in nodos:
         if k == o:
             continue
-        pa = padre.get(k)
         hacia = [(w, i) for w, i in ady.get(k, []) if dist.get(w, 1e18) < dist.get(k, 1e18) and z(w) <= z(k) + Q["contra_tol"]]
         if hacia:  # cualquier vecino que acerque a la salida sin subir mas de lo que absorbe la profundidad del tubo
             nxt[k] = min(hacia, key=lambda t: dist[t[0]])
         else:
             low = [(w, i) for w, i in ady.get(k, []) if z(w) < z(k) - 0.05]
             nxt[k] = min(low, key=lambda t: z(t[0])) if low else None
-    cuenca = {}
-
-    def raiz(k):
-        cam = []
-        while True:
-            if k == o or k in cuenca or nxt.get(k) is None:
-                r = o if k == o else cuenca.get(k, k)
-                break
-            if k in cam:
-                nxt[k] = None; r = k
-                break
-            cam.append(k); k = nxt[k][0]
-        for q in cam:
-            cuenca[q] = r
-        return r
-
-    for k in list(nodos):
-        raiz(k)
-    sumid = [k for k in nodos if k != o and nxt.get(k) is None]
-    rows = []
-    for i, sg in enumerate(segs):
-        a, b = sg["a"], sg["b"]
-        if nxt.get(a) and nxt[a][1] == i:
-            up, dn, pr = a, b, True
-        elif nxt.get(b) and nxt[b][1] == i:
-            up, dn, pr = b, a, True
-        else:
-            (up, dn), pr = ((a, b) if z(a) >= z(b) else (b, a)), False
-        rows.append(dict(seg=i, up=up, dn=dn, pr=pr, viv=sg["viv"]))
-    entra = {}
-    for r in rows:
-        entra.setdefault(r["dn"], []).append(r)
-    # carcamos: linea a presion por la calle hasta el primer pozo que ya no escurre hacia el mismo carcamo
-    carc, bombeo_a = [], {}
-    for n_, s in enumerate(sorted(sumid, key=lambda k: nodos[k]["num"])):
-        k, cam = s, []
-        while padre.get(k):
-            u, i = padre[k]
-            cam.append(i); k = u
-            if k == o or raiz(k) != s:
-                break
-        carc.append(dict(id="CB-%02d" % (n_ + 1), nodo=s, dest=k, cam=cam, long=sum(segs[i]["long"] for i in cam)))
-        bombeo_a.setdefault(k, []).append(s)
-    memo = {}
-
-    def qn(k, pila=()):
-        if k in memo:
-            return memo[k]
-        if k in pila:
-            return 0.0
-        t = sum(r["viv"] + (qn(r["up"], pila + (k,)) if r["pr"] else 0.0) for r in entra.get(k, []))
-        t += sum(qn(s, pila + (k,)) for s in bombeo_a.get(k, []))
-        memo[k] = t
-        return t
-
     qmed = lambda viv: viv * Q["hab_viv"] * Q["dotacion"] * Q["aportacion"] / 86400.0
-
-    def qext(viv):
-        p = viv * Q["hab_viv"]
-        M = 3.8 if p < 1000 else max(2.17, 1 + 14 / (4 + math.sqrt(p / 1000)))
-        return qmed(viv) * M * Q["seguridad"]
-
-    mi = {}
-
-    def plantilla(k, pila=()):  # plantilla mas baja que llega por gravedad al pozo
-        if k in mi:
-            return mi[k]
-        v = 1e9
-        if k not in pila:
-            for r in entra.get(k, []):
-                calc(r, pila + (k,))
-                if r.get("acum", 0.0) > 0:  # un tramo sin aportacion no obliga a profundizar aguas abajo
-                    v = min(v, r["idn"])
-        mi[k] = v
-        return v
-
-    def calc(r, pila=()):
-        if "idn" in r:
-            return
-        sg = segs[r["seg"]]
-        r["acum"] = r["viv"] + (qn(r["up"]) if r["pr"] else 0.0)
-        zu, zd = z(r["up"]), z(r["dn"])
-        for d in Q["diam_ds"]:
-            iu = min(zu - Q["colchon"] - d, plantilla(r["up"], pila) if r["pr"] else 1e9)
-            idn = min(zd - Q["colchon"] - d, iu - Q["s_min"] * sg["long"])
-            qll = 0.312 / Q["manning"] * d ** (8 / 3) * math.sqrt(max((iu - idn) / sg["long"], 1e-6)) * 1000
-            if qll >= qext(r["acum"]):
-                break
-        r.update(d=d, iu=iu, idn=idn, zu=zu, zd=zd)
-
-    for r in rows:
-        calc(r)
-    for k in nodos:
-        plantilla(k)
-    for r in rows:
-        r["desc"] = "EM-01" if r["dn"] == o else (next(c["id"] for c in carc if c["nodo"] == r["dn"]) if nxt.get(r["dn"]) is None else segs[nxt[r["dn"]][1]]["id"])
-    for c in carc:
-        c["viv"] = qn(c["nodo"])
-    usados = {x["desc"] for x in rows} | {x["nodo"] for x in carc if any(q in bombeo_a.get(x["nodo"], []) for q in sumid)}
-    carc = [c for c in carc if c["viv"] > 0.01]  # un punto bajo sin descargas no necesita carcamo
-    for c in carc:
-        c["desc"] = "EM-01" if c["dest"] == o else (segs[nxt[c["dest"]][1]]["id"] if nxt.get(c["dest"]) else next(x["id"] for x in carc if x["nodo"] == c["dest"]))
-        c["fondo"] = min(mi.get(c["nodo"], 1e9), z(c["nodo"]) - Q["colchon"] - 0.2) - 1.5
-        c["desnivel"] = z(c["dest"]) - c["fondo"]
-    # emisor del ultimo pozo a la planta (por area verde, sin cruzar lotes)
+    qext = lambda viv: qmed(viv) * harmon(viv * Q["hab_viv"]) * Q["seguridad"]
+    kq = q_rel(min(Q["llenado_max"], N_LL / 100.0))  # fraccion del gasto a tubo lleno que cabe con el llenado maximo
     le = max(math.dist(nodos[o]["xy"], pt), 1.0)
     zf = zp if zp is not None else z(o) - 1.0
-    for d in Q["diam_ds"]:  # el emisor lleva todo el gasto: se sube el diametro hasta que trabaje abajo de tubo lleno
-        iu = min(z(o) - Q["colchon"] - d, mi.get(o, 1e9))
-        idn = min(zf - Q["colchon"] - d, iu - Q["s_min"] * le)
-        if 0.312 / Q["manning"] * d ** (8 / 3) * math.sqrt(max((iu - idn) / le, 1e-6)) * 1000 >= 1.1 * qext(qn(o)):
+
+    def resolver(final):
+        cuenca = {}
+
+        def raiz(k):
+            cam = []
+            while True:
+                if k == o or k in cuenca or nxt.get(k) is None:
+                    r = o if k == o else cuenca.get(k, k)
+                    break
+                if k in cam:
+                    nxt[k] = None; r = k
+                    break
+                cam.append(k); k = nxt[k][0]
+            for q in cam:
+                cuenca[q] = r
+            return r
+
+        for k in list(nodos):
+            raiz(k)
+        sumid = [k for k in nodos if k != o and nxt.get(k) is None]
+        rows = []
+        for i, sg in enumerate(segs):
+            a, b = sg["a"], sg["b"]
+            if nxt.get(a) and nxt[a][1] == i:
+                up, dn, pr = a, b, True
+            elif nxt.get(b) and nxt[b][1] == i:
+                up, dn, pr = b, a, True
+            else:
+                (up, dn), pr = ((a, b) if z(a) >= z(b) else (b, a)), False
+            rows.append(dict(seg=i, up=up, dn=dn, pr=pr, viv=sg["viv"]))
+        entra = {}
+        for r in rows:
+            entra.setdefault(r["dn"], []).append(r)
+        # carcamos: linea a presion por la calle hasta el primer pozo que ya no escurre hacia el mismo carcamo
+        carc, bombeo_a = [], {}
+        for n_, s in enumerate(sorted(sumid, key=lambda k: nodos[k]["num"])):
+            k, cam = s, []
+            while padre.get(k):
+                u, i = padre[k]
+                cam.append(i); k = u
+                if k == o or raiz(k) != s:
+                    break
+            carc.append(dict(id="CB-%02d" % (n_ + 1), nodo=s, dest=k, cam=cam, long=sum(segs[i]["long"] for i in cam)))
+            bombeo_a.setdefault(k, []).append(s)
+        memo = {}
+
+        def qn(k, pila=()):
+            if k in memo:
+                return memo[k]
+            if k in pila:
+                return 0.0
+            t = sum(r["viv"] + (qn(r["up"], pila + (k,)) if r["pr"] else 0.0) for r in entra.get(k, []))
+            t += sum(qn(s, pila + (k,)) for s in bombeo_a.get(k, []))
+            memo[k] = t
+            return t
+
+        for r in rows:
+            r["acum"] = r["viv"] + (qn(r["up"]) if r["pr"] else 0.0)
+        if final:
+            rows = [r for r in rows if r["acum"] > 1e-6]  # un tramo sin viviendas acumuladas no conduce nada: no se construye
+            entra = {}
+            for r in rows:
+                entra.setdefault(r["dn"], []).append(r)
+            num = max(n["num"] for n in nodos.values())
+            for r in rows:  # tramo que no es la salida de su pozo alto: arranca en su propia cabeza de atarjea, pasando el cruce
+                if r["pr"]:
+                    continue
+                sg = segs[r["seg"]]
+                g, L = sg["geom"], sg["geom"].length
+                off = min((E["vias"][sg["via"]].get("R", 10.0) / 2 + 1.0) if sg["via"] >= 0 else 3.0, 0.3 * L)
+                ini = nk(g.coords[0]) == r["up"]
+                g2 = substring(g, off, L) if ini else substring(g, 0, L - off)
+                p = g2.coords[0] if ini else g2.coords[-1]
+                k2 = nk(p)
+                if k2 in nodos:
+                    continue
+                num += 1
+                zc = lambda c: nodos[r["up"]][c] + (nodos[r["dn"]][c] - nodos[r["up"]][c]) * off / L
+                nodos[k2] = dict(xy=(p[0], p[1]), zr=zc("zr"), zt=zc("zt"), num=num, cabeza=True)
+                sg["a" if sg["a"] == r["up"] else "b"] = k2
+                sg["geom"], sg["long"] = g2, sg["long"] * (L - off) / L
+                r["up"] = k2
+        mi = {}
+
+        def plantilla(k, pila=()):  # plantilla mas baja que llega por gravedad al pozo
+            if k in mi:
+                return mi[k]
+            v = 1e9
+            if k not in pila:
+                for r in entra.get(k, []):
+                    calc(r, pila + (k,))
+                    if r.get("acum", 0.0) > 0:  # un tramo sin aportacion no obliga a profundizar aguas abajo
+                        v = min(v, r["idn"])
+            mi[k] = v
+            return v
+
+        def calc(r, pila=()):
+            if "idn" in r:
+                return
+            sg = segs[r["seg"]]
+            zu, zd = z(r["up"]), z(r["dn"])
+            for d in Q["diam_ds"]:
+                iu = min(zu - Q["colchon"] - d, plantilla(r["up"], pila) if r["pr"] else 1e9)
+                idn = min(zd - Q["colchon"] - d, iu - Q["s_min"] * sg["long"])
+                qll = 0.312 / Q["manning"] * d ** (8 / 3) * math.sqrt(max((iu - idn) / sg["long"], 1e-6)) * 1000
+                if qll * kq >= qext(r["acum"]):
+                    break
+            r.update(d=d, iu=iu, idn=idn, zu=zu, zd=zd)
+
+        for r in rows:
+            calc(r)
+        for k in list(nodos):
+            plantilla(k)
+        carc = [c for c in carc if qn(c["nodo"]) > 0.01]  # un punto bajo sin descargas no necesita carcamo
+        for n_, c in enumerate(carc):
+            c["id"] = "CB-%02d" % (n_ + 1)
+        # emisor del ultimo pozo a la planta (por area verde, sin cruzar lotes)
+        for d in Q["diam_ds"]:  # el emisor lleva todo el gasto: se sube el diametro hasta que trabaje abajo del llenado maximo
+            iu = min(z(o) - Q["colchon"] - d, mi.get(o, 1e9))
+            idn = min(zf - Q["colchon"] - d, iu - Q["s_min"] * le)
+            if 0.312 / Q["manning"] * d ** (8 / 3) * math.sqrt(max((iu - idn) / le, 1e-6)) * 1000 * min(kq, 1 / 1.1) >= qext(qn(o)):
+                break
+        em = dict(long=le, viv=0.0, acum=qn(o), d=d, iu=iu, idn=idn, zu=z(o), zd=zf, cruza=LineString([nodos[o]["xy"], pt]).intersects(UL))
+        mi[o] = min(mi.get(o, 1e9), iu)
+        return rows, carc, mi, em, qn
+
+    # control acumulado de la contrapendiente: mientras algun pozo rebase la profundidad maxima se corrige el tramo que la provoca
+    vetado, cortes = set(), []
+    for _ in range(80):
+        rows, carc, mi, em, qn = resolver(False)
+        prof = lambda k: z(k) - mi[k] if mi.get(k, 1e9) < 1e8 else 0.0
+        hondos = [k for k in nodos if prof(k) > Q["prof_max"] + 1e-6]
+        if not hondos:
             break
-    em = dict(long=le, viv=0.0, acum=qn(o), d=d, iu=iu, idn=idn, zu=z(o), zd=zf, cruza=LineString([nodos[o]["xy"], pt]).intersects(UL))
-    mi[o] = min(mi.get(o, 1e9), iu)
-    return dict(rows=sorted(rows, key=lambda r: segs[r["seg"]]["id"]), salida=o, ptar=pt, inv=mi, carc=carc, em=em, total=sum(s["viv"] for s in segs))
+
+        def pasos(k):
+            n = 0
+            while k != o and nxt.get(k) and n < len(nodos):
+                k = nxt[k][0]; n += 1
+            return n
+
+        k = max(hondos, key=pasos)  # el mas alejado aguas arriba: ningun pozo que le descarga rebasa el limite
+        culp = [r for r in rows if r["dn"] == k and r["pr"] and r["acum"] > 0 and r["idn"] <= mi[k] + 1e-6]
+        if not culp:
+            break
+        u = culp[0]["up"]
+        vetado.add((u, culp[0]["seg"]))
+        low = [(w, i) for w, i in ady.get(u, []) if z(w) < z(u) - 0.05 and (u, i) not in vetado]
+        nxt[u] = min(low, key=lambda t: z(t[0])) if low else None
+        cortes.append(nodos[u]["num"])
+    rows, carc, mi, em, qn = resolver(True)
+    cid = {c["nodo"]: c["id"] for c in carc}
+    for r in rows:
+        r["desc"] = "EM-01" if r["dn"] == o else (cid.get(r["dn"], "") if nxt.get(r["dn"]) is None else segs[nxt[r["dn"]][1]]["id"])
+        mi[r["up"]] = min(mi.get(r["up"], 1e9), r["iu"])
+        hid_ds(Q, r, segs[r["seg"]]["long"])
+    hid_ds(Q, em, em["long"])
+    for c in carc:
+        c["viv"] = qn(c["nodo"])
+        c["desc"] = "EM-01" if c["dest"] == o else (segs[nxt[c["dest"]][1]]["id"] if nxt.get(c["dest"]) else cid.get(c["dest"], ""))
+        c["fondo"] = min(mi.get(c["nodo"], 1e9), z(c["nodo"]) - Q["colchon"] - 0.2) - 1.5
+        c["desnivel"] = z(c["dest"]) - c["fondo"]
+        hid_carcamo(Q, c)
+    act = {o} | {r["up"] for r in rows} | {r["dn"] for r in rows} | {c["nodo"] for c in carc} | {c["dest"] for c in carc}
+    pozos = sorted(act, key=lambda k: nodos[k]["num"])  # solo los pozos que tienen tuberia
+    sal = {}
+    for r in rows:
+        sal[r["up"]] = sal.get(r["up"], 0) + 1
+    return dict(rows=sorted(rows, key=lambda r: segs[r["seg"]]["id"]), salida=o, ptar=pt, inv=mi, carc=carc, em=em, total=sum(s["viv"] for s in segs), pozos=pozos,
+                cortes=cortes, dos_salidas=sum(1 for v in sal.values() if v > 1))
 
 
 def plano_ds(E, ent, base, Q, nodos, segs, D):
@@ -775,7 +926,7 @@ def plano_ds(E, ent, base, Q, nodos, segs, D):
         g = s["geom"] if nk(s["geom"].coords[0]) == r["up"] else LineString(list(s["geom"].coords)[::-1])
         pl.linea(g.coords, "DS-TUBERIA" if s["via"] >= 0 else "DS-COLECTOR-FRANJA")
         m = g.interpolate(0.5, normalized=True)
-        pl.texto("%s  %d cm  L=%.1f  S=%.1f" % (s["id"], round(r["d"] * 100), s["long"], 1000 * (r["iu"] - r["idn"]) / s["long"]), m.x, m.y + 1.6, 1.1, "DS-TEXTO", rot=rot_de(g))
+        pl.texto("%s  %d cm  L=%.1f  S=%.1f%s" % (s["id"], round(r["d"] * 100), s["long"], 1000 * r["s"], "  REVISAR" if r["obs"] else ""), m.x, m.y + 1.6, 1.1, "DS-TEXTO", rot=rot_de(g))
         flecha(pl, g, "DS-FLECHA")
     for l in E["lotes"]:
         c = l["geom"].representative_point()
@@ -785,23 +936,23 @@ def plano_ds(E, ent, base, Q, nodos, segs, D):
     cn = {c["nodo"]: c for c in D["carc"]}
     filas = [["CUADRO DE POZOS DE VISITA"], ["POZO", "X", "Y", "RASANTE (m)", "PLANTILLA (m)", "PROF. (m)", "TIPO"]]
     pmax, hond = 0.0, 0
-    for k in sorted(nodos, key=lambda k: nodos[k]["num"]):
+    for k in D["pozos"]:  # solo los pozos que tienen tuberia
         x, y = nodos[k]["xy"]
         iv = D["inv"].get(k, 1e9)
         if iv > 1e8:
-            iv = nodos[k]["zr"] - Q["colchon"] - 0.2
+            iv = nodos[k]["zr"] - Q["colchon"] - Q["diam_ds"][0]
         h = nodos[k]["zr"] - iv
         pmax = max(pmax, h); hond += h > Q["prof_max"]
         pl.circ(x, y, 1.2, "DS-POZO")
         pl.texto("PV-%02d" % nodos[k]["num"], x + 2.2, y + 2.6, 1.2, "DS-POZO", "ML")
         pl.texto("T %.2f / P %.2f" % (nodos[k]["zr"], iv), x + 2.2, y + 1.0, 0.9, "DS-POZO", "ML")
         caida = any(r["dn"] == k and r["idn"] - iv > 0.6 for r in D["rows"])
-        tipo = "carcamo de bombeo" if k in cn else ("con caida" if caida else ("especial (prof. > %.1f)" % Q["prof_max"] if h > Q["prof_max"] else "comun"))
+        tipo = "carcamo de bombeo" if k in cn else ("especial (prof. > %.1f)" % Q["prof_max"] if h > Q["prof_max"] else ("con caida" if caida else ("cabeza de atarjea" if nodos[k].get("cabeza") else "comun")))
         filas.append(["PV-%02d" % nodos[k]["num"], float(x), float(y), float(nodos[k]["zr"]), float(iv), float(h), tipo])
     for c in D["carc"]:
         x, y = nodos[c["nodo"]]["xy"]
         pl.linea([(x - 3, y - 3), (x + 3, y - 3), (x + 3, y + 3), (x - 3, y + 3)], "DS-CARCAMO", True)
-        pl.texto("%s  carcamo de bombeo" % c["id"], x, y - 5, 1.6, "DS-CARCAMO")
+        pl.texto("%s  carcamo de bombeo  Qb=%.2f l/s  impulsion %d mm" % (c["id"], c["qb"], round(c["d"] * 1000)), x, y - 5, 1.6, "DS-CARCAMO")
         for i in c["cam"]:
             pl.linea(lado(segs[i]["geom"], 1.6).coords, "DS-IMPULSION")
         xd, yd = nodos[c["dest"]]["xy"]
@@ -810,11 +961,13 @@ def plano_ds(E, ent, base, Q, nodos, segs, D):
     pl.linea([(xs, ys), D["ptar"]], "DS-EMISOR")
     pl.texto("EM-01 emisor a planta de tratamiento", (xs + D["ptar"][0]) / 2, (ys + D["ptar"][1]) / 2 + 2.5, 1.5, "DS-EMISOR")
     Lt = sum(segs[r["seg"]]["long"] for r in D["rows"])
+    rev = [r for r in D["rows"] + [D["em"]] if r["obs"]]
     f = [["RESUMEN DE LA RED SANITARIA"], ["CONCEPTO", "VALOR"], ["Viviendas servidas (incluye equivalentes)", float(D["total"])],
          ["Poblacion de proyecto (hab)", float(D["total"] * Q["hab_viv"])], ["Atarjeas y colectores por vialidad (m)", float(sum(segs[r["seg"]]["long"] for r in D["rows"] if segs[r["seg"]]["via"] >= 0))],
          ["Colector por franja de servicio en area de cesion (m)", float(sum(segs[r["seg"]]["long"] for r in D["rows"] if segs[r["seg"]]["via"] < 0))], ["Emisor a la planta (m)", float(D["em"]["long"])],
-         ["Pozos de visita", len(nodos)], ["Descargas domiciliarias", len(E["lotes"])], ["Carcamos de bombeo", len(D["carc"])],
-         ["Lineas a presion (m)", float(sum(c["long"] for c in D["carc"]))], ["Profundidad maxima de pozo (m)", float(pmax)], ["Pozos con mas de %.1f m" % Q["prof_max"], int(hond)]]
+         ["Pozos de visita", len(D["pozos"])], ["Descargas domiciliarias", len(E["lotes"])], ["Carcamos de bombeo", len(D["carc"])],
+         ["Lineas a presion (m)", float(sum(c["long"] for c in D["carc"]))], ["Profundidad maxima de pozo (m)", float(pmax)], ["Pozos con mas de %.1f m" % Q["prof_max"], int(hond)],
+         ["Tramos por REVISAR (llenado, velocidad o profundidad)", len(rev)], ["Pozos con dos salidas", int(D["dos_salidas"])]]
     for d in sorted({r["d"] for r in D["rows"]}):
         f.append(["Tuberia de %d cm (m)" % round(d * 100), float(sum(segs[r["seg"]]["long"] for r in D["rows"] if r["d"] == d))])
     x0 = E["site"].bounds[2] + 30
@@ -822,30 +975,38 @@ def plano_ds(E, ent, base, Q, nodos, segs, D):
     pob = D["total"] * Q["hab_viv"]
     qm = pob * Q["dotacion"] * Q["aportacion"] / 86400.0
     M = 3.8 if pob < 1000 else max(2.17, 1 + 14 / (4 + math.sqrt(pob / 1000)))
-    vll = [(0.397 / Q["manning"]) * r["d"] ** (2 / 3) * math.sqrt(max((r["iu"] - r["idn"]) / segs[r["seg"]]["long"], 1e-6)) for r in D["rows"]]
     dp = [["DATOS DE PROYECTO"], ["CONCEPTO", "VALOR"], ["No. de viviendas (viv)", float(D["total"])], ["Densidad de poblacion (hab/viv)", float(Q["hab_viv"])], ["Poblacion (hab)", float(pob)],
           ["Dotacion (l/hab/dia)", float(Q["dotacion"])], ["Aportacion, %d %% de la dotacion (l/hab/dia)" % round(100 * Q["aportacion"]), float(Q["dotacion"] * Q["aportacion"])],
           ["Sistema", "Separado"], ["Formulas", "Harmon y Manning"], ["Coeficiente de variacion (Harmon)", float(M)], ["Coeficiente de seguridad", float(Q["seguridad"])],
-          ["Velocidad maxima a tubo lleno (m/s)", float(min(max(vll), 4.5))], ["Velocidad minima a tubo lleno (m/s)", float(min(vll))], ["Gasto medio (l/s)", float(qm)],
+          ["Velocidad maxima a gasto maximo extraordinario (m/s)", float(max(r["vext"] for r in D["rows"]))], ["Velocidad minima a gasto minimo (m/s)", float(min(r["vmin"] for r in D["rows"]))],
+          ["Llenado maximo y/D a gasto maximo extraordinario", float(max(r["yext"] for r in D["rows"]))],
+          ["Limites: y/D <= %.2f, V >= %.2f y V <= %.2f m/s" % (Q["llenado_max"], Q["v_min_ds"], Q["v_max_ds"]), "supuesto"], ["Gasto medio (l/s)", float(qm)],
           ["Gasto minimo (l/s)", float(max(Q["q_min"], 0.5 * qm))], ["Gasto maximo instantaneo (l/s)", float(qm * M)], ["Gasto maximo extraordinario (l/s)", float(qm * M * Q["seguridad"])],
           ["Material", "PVC serie 20 metrico"], ["Coeficiente de rugosidad (Manning)", float(Q["manning"])], ["Longitud de la red (m)", float(Lt)], ["Sistema de conduccion", "Gravedad" if not D["carc"] else "Gravedad con %d carcamos" % len(D["carc"])],
           ["Sitio de vertido", "Planta de tratamiento"]]
     y = pl.tabla(x0, y - 12, dp, [110, 45], "CUADRO")
     y = pl.notas(x0, y - 14, "NOTAS (a cotejar con el organismo operador)", [
-        "1. Atarjeas de PVC serie 20 metrico de 25 cm de diametro minimo; etiqueta de tramo: longitud (m) - pendiente (milesimas) - diametro (cm).",
+        "1. Atarjeas de PVC serie 20 metrico de %d cm de diametro minimo; etiqueta de tramo: diametro (cm) - longitud (m) - pendiente (milesimas)." % round(Q["diam_ds"][0] * 100),
         "2. Descargas domiciliarias de PVC serie 20 de 15 cm con silleta y codo de 45 grados de 15 x 25 cm.",
-        "3. Pozos de visita tipo comun hasta 5.50 m; con caida libre o adosada donde la llegada queda mas de 0.60 m arriba de la plantilla.",
-        "4. Colchon minimo de 0.90 m sobre el lomo del tubo. Plantilla de material de banco y acostillado compactado al 90 %.",
-        "5. Toda la red corre por vialidad o por la franja de servicio en area de cesion; ninguna linea cruza lotes."])
+        "3. Pozos de visita tipo comun hasta %.2f m; con caida libre o adosada donde la llegada queda mas de 0.60 m arriba de la plantilla." % Q["prof_max"],
+        "4. Colchon minimo de %.2f m sobre el lomo del tubo. Plantilla de material de banco y acostillado compactado al 90 %%." % Q["colchon"],
+        "5. Toda la red corre por vialidad o por la franja de servicio en area de cesion; ninguna linea cruza lotes.",
+        "6. Solo se dibujan los tramos que conducen gasto. Cada pozo tiene una sola salida; el tramo que nace en un cruce arranca en su cabeza de atarjea.",
+        "7. Los tramos marcados REVISAR rebasan un limite de llenado, velocidad o profundidad (ver memoria); los limites son supuestos a confirmar con el organismo operador."])
     pl.tabla(x0, y - 6, filas, [20, 34, 36, 30, 30, 24, 52], "CUADRO", hf=5.0, ht=2.1)
     pl.guardar(base + "_DS-01_drenaje_sanitario")
-    return dict(pozos=len(nodos), long=Lt, pmax=pmax, hondos=int(hond), carcamos=len(D["carc"]), impulsion=sum(c["long"] for c in D["carc"]), emisor_cruza_lotes=bool(D["em"]["cruza"]))
+    return dict(pozos=len(D["pozos"]), tramos=len(D["rows"]), revisar=len(rev), dos_salidas=int(D["dos_salidas"]), cortes_por_profundidad=len(D["cortes"]), long=Lt, pmax=pmax, hondos=int(hond), carcamos=len(D["carc"]), impulsion=sum(c["long"] for c in D["carc"]), emisor_cruza_lotes=bool(D["em"]["cruza"]))
 
 
 # ------------------------------------------------------------------ agua potable
 def calc_ap(E, Q, nodos, segs, ady):
-    """Red abierta por las calles, alimentada por gravedad desde un tanque en el punto mas alto."""
-    fu = max(nodos, key=lambda k: nodos[k]["zr"])
+    """Red abierta por las calles, alimentada por gravedad desde un tanque en el punto mas alto.
+    Se revisan dos condiciones: dinamica (gasto maximo horario, gobierna la presion minima) y estatica (sin gasto, toda la
+    zona a la cota del tanque o de la reductora, gobierna la presion maxima). Donde la presion estatica rebasaria la maxima
+    se coloca una valvula reductora de presion (VRP) al inicio del tramo, y de ahi hacia abajo la piezometrica parte de la
+    presion de salida de la valvula."""
+    z = lambda k: nodos[k]["zr"]
+    fu = max(nodos, key=z)
     dist, padre = arbol(nodos, segs, ady, fu)
     rows = {}
     for k, pa in padre.items():
@@ -863,15 +1024,26 @@ def calc_ap(E, Q, nodos, segs, ady):
     for r in sorted(rows.values(), key=lambda r: -clave(r)):
         if r["alim"] is not None:
             acum[r["alim"]] += acum[r["seg"]]
-    piez = {fu: nodos[fu]["zr"] + Q["carga_fuente"]}
+    h0 = z(fu) + Q["carga_fuente"]
+    piez, est, zona, nz = {fu: h0}, {fu: h0}, {fu: 1}, 1
     for r in sorted(rows.values(), key=clave):
         q = acum[r["seg"]] * Q["hab_viv"] * Q["dotacion"] * Q["cvd"] * Q["cvh"] / 86400.0 / 1000.0
         d = next((x for x in Q["diam_ap"] if q / (math.pi * x * x / 4) <= Q["v_ap"]), Q["diam_ap"][-1])
         hf = 10.674 * q ** 1.852 / (Q["hw_c"] ** 1.852 * d ** 4.871) * segs[r["seg"]]["long"]
+        he, hd, zn = est[r["up"]], piez[r["up"]], zona[r["up"]]
+        vrp = he - z(r["dn"]) > Q["pres_max"] and z(r["up"]) + Q["vrp_salida"] < he
+        if vrp:  # la valvula fija la piezometrica aguas abajo, con gasto y sin gasto
+            he = z(r["up"]) + Q["vrp_salida"]
+            hd = min(hd, he)
+            nz += 1; zn = nz
         if not r.get("cierre"):
-            piez[r["dn"]] = piez[r["up"]] - hf
-        r.update(d=d, q=q * 1000, hf=hf, acum=acum[r["seg"]], viv=segs[r["seg"]]["viv"], pres=piez[r["up"]] - hf - nodos[r["dn"]]["zr"])
-    return dict(rows=sorted(rows.values(), key=clave), fuente=fu, piez=piez, total=sum(s["viv"] for s in segs))
+            piez[r["dn"]], est[r["dn"]], zona[r["dn"]] = hd - hf, he, zn
+        r.update(d=d, q=q * 1000, hf=hf, acum=acum[r["seg"]], viv=segs[r["seg"]]["viv"], vrp=vrp, zona=zn, he=he, hd=hd,
+                 pres=hd - hf - z(r["dn"]), pest=he - z(r["dn"]))
+    for r in rows.values():  # un tramo de cierre no puede unir dos zonas de presion: su extremo lleva tapa ciega o valvula cerrada
+        r["limite"] = bool(r.get("cierre")) and zona.get(r["dn"]) != r["zona"]
+    return dict(rows=sorted(rows.values(), key=clave), fuente=fu, piez=piez, est=est, zona=zona, vrp=sum(1 for r in rows.values() if r["vrp"]),
+                total=sum(s["viv"] for s in segs))
 
 
 def plano_ap(E, ent, base, Q, nodos, segs, A):
@@ -886,29 +1058,33 @@ def plano_ap(E, ent, base, Q, nodos, segs, A):
         m = g.interpolate(0.5, normalized=True)
         pl.texto('%s  %d mm  L=%.1f  Q=%.2f l/s' % (s["id"], round(r["d"] * 1000), s["long"], r["q"]), m.x, m.y + 1.5, 1.1, "AP-TEXTO", rot=rot_de(g))
         # valvula reductora donde la presion cruza el maximo
-        pu, pd = A["piez"][r["up"]] - nodos[r["up"]]["zr"], r["pres"]
-        if pu <= Q["pres_max"] < pd:
+        if r["vrp"]:  # al inicio del tramo, aguas abajo del crucero
+            v_ = g if math.dist(g.coords[0], nodos[r["up"]]["xy"]) <= math.dist(g.coords[-1], nodos[r["up"]]["xy"]) else LineString(list(g.coords)[::-1])
+            m = v_.interpolate(min(8.0, 0.3 * v_.length))
             pl.linea([(m.x - 1.5, m.y - 1.0), (m.x + 1.5, m.y + 1.0), (m.x + 1.5, m.y - 1.0), (m.x - 1.5, m.y + 1.0)], "AP-VALVULA", True)
-            pl.texto("VRP", m.x, m.y - 3, 1.5, "AP-VALVULA")
+            pl.texto("VRP  sale a %.0f mca" % Q["vrp_salida"], m.x, m.y - 3, 1.5, "AP-VALVULA")
+        if r["limite"]:
+            e_ = nodos[r["dn"]]["xy"]
+            pl.texto("tapa ciega (limite de zona de presion)", e_[0], e_[1] + 3, 1.2, "AP-VALVULA")
     for l in E["lotes"]:
         c = l["geom"].representative_point()
         gs = segs[l["seg"]]["geom"]
         q = gs.interpolate(gs.project(c))
         v = np.array([c.x - q.x, c.y - q.y]); v /= (np.linalg.norm(v) + 1e-9)
         pl.linea([(q.x, q.y), (q.x + v[0] * 6.0, q.y + v[1] * 6.0)], "AP-TOMA")
-    filas = [["CUADRO DE CRUCEROS"], ["CRUCERO", "X", "Y", "COTA (m)", "PIEZOMETRICA (m)", "PRESION (mca)", "PIEZAS / NOTA"]]
-    fuera, pr = 0, []
+    filas = [["CUADRO DE CRUCEROS"], ["CRUCERO", "X", "Y", "COTA (m)", "PIEZOMETRICA (m)", "PRESION (mca)", "P. ESTATICA (mca)", "PIEZAS / NOTA"]]
+    fuera, pr, pe = 0, [], []
     for k in sorted(nodos, key=lambda k: nodos[k]["num"]):
         x, y = nodos[k]["xy"]
         p = A["piez"].get(k, 0.0) - nodos[k]["zr"]
-        pr.append(p)
-        mal = p > Q["pres_max"] or p < Q["pres_min"]
+        ps = A["est"].get(k, 0.0) - nodos[k]["zr"]  # sin gasto: gobierna la presion maxima
+        pr.append(p); pe.append(ps)
+        mal = ps > Q["pres_max"] or p < Q["pres_min"]
         fuera += mal
         pl.circ(x, y, 0.8, "AP-CRUCERO")
         pl.texto("C-%02d  %.1f mca" % (nodos[k]["num"], p), x - 2.0, y - 2.2, 1.0, "AP-PRESION-ALTA" if mal else "AP-CRUCERO", "MR")
-        g = len(set(i for _, i in [(w, i) for w, i in []]))
-        nota = "tanque" if k == A["fuente"] else ("zona con reductora" if p > Q["pres_max"] else ("presion baja" if p < Q["pres_min"] else ""))
-        filas.append(["C-%02d" % nodos[k]["num"], float(x), float(y), float(nodos[k]["zr"]), float(A["piez"].get(k, 0.0)), float(p), nota])
+        nota = "tanque" if k == A["fuente"] else ("presion estatica alta: REVISAR" if ps > Q["pres_max"] else ("presion baja: REVISAR" if p < Q["pres_min"] else ("zona %d, aguas abajo de VRP" % A["zona"][k] if A["zona"].get(k, 1) > 1 else "")))
+        filas.append(["C-%02d" % nodos[k]["num"], float(x), float(y), float(nodos[k]["zr"]), float(A["piez"].get(k, 0.0)), float(p), float(ps), nota])
     x, y = nodos[A["fuente"]]["xy"]
     pl.linea([(x - 5, y - 5), (x + 5, y - 5), (x + 5, y + 5), (x - 5, y + 5)], "AP-TANQUE", True)
     pl.texto("TANQUE DE REGULACION  cota piezometrica %.2f" % A["piez"][A["fuente"]], x, y + 8, 2.0, "AP-TANQUE")
@@ -918,7 +1094,9 @@ def plano_ap(E, ent, base, Q, nodos, segs, A):
          ["Poblacion de proyecto (hab)", float(A["total"] * Q["hab_viv"])], ["Dotacion (l/hab/dia)", float(Q["dotacion"])], ["Gasto medio diario (l/s)", float(qmed)],
          ["Gasto maximo diario (l/s)", float(qmed * Q["cvd"])], ["Gasto maximo horario (l/s)", float(qmed * Q["cvd"] * Q["cvh"])],
          ["Volumen de regulacion estimado (m3)", float(qmed * Q["cvd"] * 86.4 * 0.30)], ["Longitud de red (m)", float(Lt)], ["Tomas domiciliarias", len(E["lotes"])],
-         ["Presion minima / maxima (mca)", "%.1f / %.1f" % (min(pr), max(pr))], ["Cruceros fuera de %d-%d mca" % (Q["pres_min"], Q["pres_max"]), int(fuera)]]
+         ["Presion dinamica minima / maxima (mca)", "%.1f / %.1f" % (min(pr), max(pr))], ["Presion estatica maxima, sin gasto (mca)", float(max(pe))],
+         ["Valvulas reductoras de presion (VRP)", int(A["vrp"])], ["Zonas de presion", len(set(A["zona"].values()))],
+         ["Cruceros fuera de %d-%d mca" % (Q["pres_min"], Q["pres_max"]), int(fuera)]]
     for d in sorted({r["d"] for r in A["rows"]}):
         f.append(["Tuberia de %d mm (m)" % round(d * 1000), float(sum(segs[r["seg"]]["long"] for r in A["rows"] if r["d"] == d))])
     x0 = E["site"].bounds[2] + 30
@@ -928,10 +1106,11 @@ def plano_ap(E, ent, base, Q, nodos, segs, A):
         "2. Cada crucero se identifica con su numero, cota piezometrica y carga disponible en mca.",
         "3. Piezas especiales de fierro fundido (cruz, tee, codo, reduccion, extremidad, junta Gibault) con atraque de concreto; cajas de valvulas tipo 1 y 2.",
         "4. La red corre por la parte baja de la banqueta; tomas domiciliarias a cada lote.",
-        "5. VRP = valvula reductora de presion donde la carga rebasa la maxima admisible."])
-    pl.tabla(x0, y - 6, filas, [20, 34, 36, 26, 34, 30, 46], "CUADRO", hf=5.0, ht=2.1)
+        "5. VRP = valvula reductora de presion: se coloca donde la presion estatica (sin gasto) rebasaria la maxima; sale a %.0f mca (supuesto a confirmar)." % Q["vrp_salida"],
+        "6. La presion maxima se revisa en condicion estatica y la minima en condicion dinamica con el gasto maximo horario."])
+    pl.tabla(x0, y - 6, filas, [20, 34, 36, 26, 34, 30, 34, 56], "CUADRO", hf=5.0, ht=2.1)
     pl.guardar(base + "_AP-01_agua_potable")
-    return dict(long=Lt, pmin=min(pr), pmax=max(pr), fuera=int(fuera), qmh=qmed * Q["cvd"] * Q["cvh"])
+    return dict(long=Lt, pmin=min(pr), pmax=max(pr), pest_max=max(pe), vrp=int(A["vrp"]), fuera=int(fuera), qmh=qmed * Q["cvd"] * Q["cvh"])
 
 
 # ------------------------------------------------------------------ electrico: media tension, baja tension y alumbrado
@@ -1160,6 +1339,37 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
 
 
 # ------------------------------------------------------------------ escurrimientos y areas de cesion
+def calc_esc(E, Q, nodos, segs, ady):
+    """Gasto pluvial por punto bajo (metodo racional). Cada tramo de calle, con los lotes que le dan frente, escurre a su
+    extremo bajo y de ahi por la calle mas baja hasta un punto bajo. La intensidad es un dato: debe leerse de la curva
+    intensidad-duracion-periodo de retorno oficial para el periodo de retorno y la duracion declarados."""
+    z = lambda k: nodos[k]["zr"]
+    bajos = [k for k in nodos if all(z(w) >= z(k) - 0.05 for w, _ in ady.get(k, []))]
+    bs = set(bajos)
+
+    def destino(k):
+        for _ in range(len(nodos)):
+            if k in bs:
+                break
+            k = min(ady[k], key=lambda t: z(t[0]))[0]
+        return k
+
+    area = [s["long"] * E["vias"][s["via"]].get("R", 0.0) if s["via"] >= 0 else 0.0 for s in segs]
+    for l in E["lotes"]:
+        if l.get("seg") is not None and l["seg"] < len(segs):
+            area[l["seg"]] += l["geom"].area
+    for g in list(E.get("cb") or []) + list(E.get("cc") or []):
+        area[min(range(len(segs)), key=lambda i: segs[i]["geom"].distance(g))] += g.area
+    trib = {k: 0.0 for k in bajos}
+    for s, a_ in zip(segs, area):
+        k = destino(s["a"] if z(s["a"]) <= z(s["b"]) else s["b"])
+        trib[k] = trib.get(k, 0.0) + a_
+    A = E["res"]["bruta"] / 1e4
+    f = 2.778 * Q["c_esc"] * Q["i_lluvia"]
+    pts = [dict(nodo=k, id="PB-%02d" % (i + 1), area=trib[k] / 1e4, q=f * trib[k] / 1e4) for i, k in enumerate(sorted(bajos, key=lambda k: nodos[k]["num"]))]
+    return dict(bajos=pts, area=A, resto=max(0.0, A - sum(p["area"] for p in pts)), q=f * A)
+
+
 def plano_esc(E, ent, base, Q, nodos, segs, ady):
     pl = Plano("ESC-01", "ESCURRIMIENTOS PLUVIALES", E, ent)
     for n, c in (("ESC-CALLE", 5), ("ESC-TERRENO", 4), ("ESC-PUNTO-BAJO", 1), ("ESC-TEXTO", 5), ("CUADRO", 7)):
@@ -1171,10 +1381,11 @@ def plano_esc(E, ent, base, Q, nodos, segs, ady):
         flecha(pl, g, "ESC-CALLE", d=0.0, k=3.0)
         m = g.interpolate(0.5, normalized=True)
         pl.texto("%.1f %%" % (100 * abs(za - zb) / s["long"]), m.x, m.y + 2.4, 1.2, "ESC-TEXTO", rot=rot_de(g))
-    bajos = [k for k in nodos if all(nodos[w]["zr"] >= nodos[k]["zr"] - 0.05 for w, _ in ady.get(k, []))]
-    for k in bajos:
-        x, y = nodos[k]["xy"]
-        pl.circ(x, y, 2.5, "ESC-PUNTO-BAJO"); pl.texto("PUNTO BAJO  boca de tormenta", x, y - 4.5, 1.5, "ESC-PUNTO-BAJO")
+    P = calc_esc(E, Q, nodos, segs, ady)
+    bajos = P["bajos"]
+    for b in bajos:
+        x, y = nodos[b["nodo"]]["xy"]
+        pl.circ(x, y, 2.5, "ESC-PUNTO-BAJO"); pl.texto("%s  PUNTO BAJO  boca de tormenta  Q = %.0f l/s" % (b["id"], b["q"]), x, y - 4.5, 1.5, "ESC-PUNTO-BAJO")
     if E.get("dem"):
         mnx, mny, mxx, mxy = E["site"].bounds
         for x in np.arange(mnx + 12, mxx, 28.0):
@@ -1189,11 +1400,20 @@ def plano_esc(E, ent, base, Q, nodos, segs, ady):
                 p0, p1 = np.array([x, y]) - u * 5, np.array([x, y]) + u * 5
                 n = np.array([-u[1], u[0]])
                 pl.linea([tuple(p0), tuple(p1)], "ESC-TERRENO"); pl.linea([tuple(p1 - u * 2 + n), tuple(p1), tuple(p1 - u * 2 - n)], "ESC-TERRENO")
-    A = E["res"]["bruta"] / 1e4
-    qp = 2.778 * Q["c_esc"] * Q["i_lluvia"] * A
+    A, qp = P["area"], P["q"]
     f = [["GASTO PLUVIAL (metodo racional)"], ["CONCEPTO", "VALOR"], ["Area del predio (ha)", float(A)], ["Coeficiente de escurrimiento", float(Q["c_esc"])],
-         ["Intensidad de lluvia de diseno (mm/h)", float(Q["i_lluvia"])], ["Gasto pluvial total (l/s)", float(qp)], ["Puntos bajos con boca de tormenta", len(bajos)]]
-    pl.tabla(E["site"].bounds[2] + 30, E["site"].bounds[3], f, [110, 45], "CUADRO")
+         ["Intensidad de lluvia de diseno (mm/h)", float(Q["i_lluvia"])], ["Periodo de retorno declarado (anos)", float(Q["tr_pluvial"])], ["Duracion de la tormenta declarada (min)", float(Q["dur_lluvia"])],
+         ["Gasto pluvial total (l/s)", float(qp)], ["Puntos bajos con boca de tormenta", len(bajos)]]
+    x0 = E["site"].bounds[2] + 30
+    y = pl.tabla(x0, E["site"].bounds[3], f, [110, 45], "CUADRO")
+    g = [["GASTO POR PUNTO BAJO"], ["PUNTO BAJO", "CRUCERO", "AREA TRIBUTARIA (ha)", "GASTO (l/s)"]]
+    g += [[b["id"], "C-%02d" % nodos[b["nodo"]]["num"], float(b["area"]), float(b["q"])] for b in bajos]
+    g.append(["Fuera de vialidad", "", float(P["resto"]), float(2.778 * Q["c_esc"] * Q["i_lluvia"] * P["resto"])])
+    y = pl.tabla(x0, y - 12, g, [40, 30, 45, 40], "CUADRO")
+    pl.notas(x0, y - 14, "NOTAS (a cotejar con el organismo operador)", [
+        "1. Metodo racional Q = 2.778 C i A. El area tributaria de cada punto bajo son las calles y los lotes que escurren hacia el.",
+        "2. La intensidad, el periodo de retorno y la duracion son supuestos: la intensidad se lee de la curva oficial para ese periodo y esa duracion.",
+        "3. Fuera de vialidad = areas verdes, cesion y franjas que no escurren a una calle; su gasto no llega a las bocas de tormenta."])
     pl.guardar(base + "_ESC-01_escurrimientos")
     return dict(bajos=len(bajos), q=qp)
 
@@ -1359,80 +1579,163 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
           ("Gasto medio sanitario", "=ROUND(B23*B10,2)", "l/s", "", False),
           ("Volumen de regulacion estimado", "=ROUND(B24*86.4*0.3,2)", "m3", "30 % del volumen del dia de maxima demanda (afinar con la ley de demandas)", False),
           ("Eficiencia del equipo de bombeo", Q["ef_bomba"], "fraccion", "", True),
-          ("Diametro de la linea a presion", Q["d_imp"] * 1000, "mm", "", True),
+          ("Diametro minimo de la linea a presion", Q["d_imp"] * 1000, "mm", "El diametro de cada linea sale por velocidad en la hoja CARCAMOS", True),
           ("Coeficiente de escurrimiento pluvial", Q["c_esc"], "", "Zona habitacional densa", True),
           ("Intensidad de lluvia de diseno", Q["i_lluvia"], "mm/h", "Confirmar con isoyetas del organismo operador", True),
           ("Area del predio", round(E["res"]["bruta"] / 1e4, 2), "ha", "", False),
           ("Gasto pluvial total (metodo racional)", "=ROUND(2.778*B30*B31*B32,2)", "l/s", "Q = 2.778 C i A", False)]
     for i, (c, v, un, cr, az) in enumerate(pr):
         fila(wp, 5 + i, [c, v, un, cr], azul=(1,) if az else ())
+    # --- parametros hidraulicos adicionales: al final de PARAMETROS, despues de la fila del talud (5 + len(pr)), sin renumerar las filas existentes
+    r0h = 5 + len(pr) + 1
+    sup = "Supuesto: confirmar con el organismo operador"
+    ph = [("llen", "Llenado maximo del tubo sanitario (y/D) a gasto maximo extraordinario", Q["llenado_max"], "", sup),
+          ("vmin", "Velocidad minima a gasto minimo (sanitario)", Q["v_min_ds"], "m/s", sup),
+          ("vmax", "Velocidad maxima a gasto maximo extraordinario (sanitario)", Q["v_max_ds"], "m/s", sup),
+          ("qmin", "Gasto minimo por tramo sanitario", Q["q_min"], "l/s", sup + " (descarga de un inodoro)"),
+          ("pmax", "Profundidad maxima de pozo de visita comun", Q["prof_max"], "m", "Criterio de proyecto"),
+          ("vrp", "Presion de salida de la valvula reductora de presion", Q["vrp_salida"], "mca", sup),
+          ("vimin", "Velocidad minima en la linea a presion", Q["v_imp_min"], "m/s", sup),
+          ("vimax", "Velocidad maxima en la linea a presion", Q["v_imp_max"], "m/s", sup),
+          ("narr", "Arranques por hora maximos del equipo de bombeo", Q["arranques_max"], "1/h", "Supuesto: confirmar con el fabricante del equipo"),
+          ("cel", "Celeridad de la onda de presion en la linea a presion", Q["celeridad"], "m/s", "Supuesto: confirmar con el fabricante de la tuberia"),
+          ("ptrab", "Presion de trabajo de la tuberia a presion", Q["pres_trabajo_imp"], "mca", "Supuesto: confirmar con la clase de tuberia que se especifique"),
+          ("tr", "Periodo de retorno de la lluvia de diseno", Q["tr_pluvial"], "anos", sup),
+          ("dur", "Duracion de la tormenta de diseno", Q["dur_lluvia"], "min", sup + "; la intensidad se lee de la curva oficial para este periodo y esta duracion")]
+    PH = {}
+    for i, (cl, c, v, un, cr) in enumerate(ph):
+        PH[cl] = "PARAMETROS!$B$%d" % (r0h + i)
+        fila(wp, r0h + i, [c, v, un, cr], azul=(1,))
+    # --- relaciones hidraulicas del tubo circular parcialmente lleno (tabla de consulta de la hoja SANITARIO)
+    RA, RB = "REL_HIDRAULICAS!$A$5:$A$%d" % (5 + N_LL), "REL_HIDRAULICAS!$B$5:$B$%d" % (5 + N_LL)
+
+    def f_yd(x):  # y/D para la relacion x = Q / Q tubo lleno, interpolando en la tabla
+        m = "MATCH(%s,%s,1)" % (x, RB)
+        return "=ROUND(IF(%s>=REL_HIDRAULICAS!$B$%d,1,INDEX(%s,%s)+(%s-INDEX(%s,%s))/(INDEX(%s,%s+1)-INDEX(%s,%s))*0.01),2)" % (x, 5 + N_LL, RA, m, x, RB, m, RB, m, RB, m)
+
+    def f_v(y, v):  # velocidad real con tirante relativo y
+        th = "2*ACOS(1-2*%s)" % y
+        return "=ROUND(IF(%s<=0,0,%s*((%s-SIN(%s))/(%s))^(2/3)),2)" % (y, v, th, th, th)
+
     # --- sanitario
     ws = wb.create_sheet("SANITARIO")
-    hoja(ws, "RED DE DRENAJE SANITARIO POR VIALIDAD: GASTOS Y FUNCIONAMIENTO HIDRAULICO POR TRAMO",
+    hoja(ws, "RED DE DRENAJE SANITARIO POR VIALIDAD: GASTOS Y FUNCIONAMIENTO HIDRAULICO POR TRAMO (tubo lleno y parcialmente lleno)",
          ["Tramo", "Pozo inicio", "Pozo fin", "Descarga a", "Longitud (m)", "Viviendas propias", "Viviendas acumuladas", "Poblacion (hab)", "Q medio (l/s)", "Harmon",
           "Q minimo (l/s)", "Q max. instantaneo (l/s)", "Q max. extraordinario (l/s)", "Rasante inicio (m)", "Rasante fin (m)", "Plantilla inicio (m)", "Plantilla fin (m)",
-          "Pendiente del tubo (milesimas)", "Diametro (cm)", "Q tubo lleno (l/s)", "V tubo lleno (m/s)", "Q ext / Q lleno", "Profundidad inicio (m)", "Profundidad fin (m)", "Estatus",
-          "Caida en pozos (m)", "Calle"],
-         [10, 9, 9, 11, 11, 11, 12, 11, 10, 9, 10, 12, 13, 12, 12, 12, 12, 11, 10, 11, 10, 10, 12, 12, 12, 11, 18])
+          "Pendiente del tubo (milesimas)", "Diametro (cm)", "Q tubo lleno (l/s)", "V tubo lleno (m/s)", "Q ext / Q lleno", "Profundidad inicio (m)", "Profundidad fin (m)",
+          "y/D a Q minimo", "V real a Q minimo (m/s)", "y/D a Q max. extraordinario", "V real a Q max. extraordinario (m/s)", "Estatus", "Motivo de la revision",
+          "Caida en el pozo de llegada (m)", "Calle"],
+         [10, 9, 9, 11, 11, 11, 12, 11, 10, 9, 10, 12, 13, 12, 12, 12, 12, 11, 10, 11, 10, 10, 12, 12, 10, 11, 12, 13, 12, 26, 11, 18])
     filas_s = [(segs[r["seg"]]["id"], "PV-%02d" % nodos[r["up"]]["num"], "PV-%02d" % nodos[r["dn"]]["num"], r["desc"], segs[r["seg"]]["long"], r,
                 E["vias"][segs[r["seg"]]["via"]].get("calle", "") if segs[r["seg"]]["via"] >= 0 else "franja de servicio") for r in D["rows"]]
     filas_s.append(("EM-01", "PV-%02d" % nodos[D["salida"]]["num"], "PLANTA", "PLANTA", D["em"]["long"], D["em"], "emisor"))
+    pzs = D.get("pozos") or sorted(nodos, key=lambda q: nodos[q]["num"])
+    uz = 4 + len(pzs)
     for i, (tid, pi, pf, desc, lg, r, calle) in enumerate(filas_s):
         k = 5 + i
         fila(ws, k, [tid, pi, pf, desc, round(lg, 2), round(r["viv"], 2),
                      "=ROUND(F%d+SUMIF($D$5:$D$%d,A%d,$G$5:$G$%d)+SUMIF(CARCAMOS!$E$5:$E$%d,A%d,CARCAMOS!$C$5:$C$%d),2)" % (k, u, k, u, uc, k, uc),
                      "=ROUND(G%d*PARAMETROS!$B$6,2)" % k, "=ROUND(H%d*PARAMETROS!$B$7*PARAMETROS!$B$10/86400,2)" % k,
-                     "=ROUND(IF(H%d<1000,3.8,MAX(2.17,1+14/(4+SQRT(H%d/1000)))),2)" % (k, k), "=ROUND(MAX(%s,0.5*I%d),2)" % (Q["q_min"], k), "=ROUND(I%d*J%d,2)" % (k, k),
+                     "=ROUND(IF(H%d<1000,3.8,MAX(2.17,1+14/(4+SQRT(H%d/1000)))),2)" % (k, k), "=ROUND(MAX(%s,0.5*I%d),2)" % (PH["qmin"], k), "=ROUND(I%d*J%d,2)" % (k, k),
                      "=ROUND(L%d*PARAMETROS!$B$12,2)" % k, round(r["zu"], 2), round(r["zd"], 2), round(r["iu"], 2), round(r["idn"], 2),
-                     "=ROUND(MIN((P%d-Q%d)/E%d*1000,(4.5*PARAMETROS!$B$11/((S%d/100/4)^(2/3)))^2*1000),2)" % (k, k, k, k), round(r["d"] * 100, 2),
+                     "=ROUND((P%d-Q%d)/E%d*1000,2)" % (k, k, k), round(r["d"] * 100, 2),
                      "=ROUND(0.312/PARAMETROS!$B$11*(S%d/100)^(8/3)*SQRT(R%d/1000)*1000,2)" % (k, k), "=ROUND(T%d/1000/(PI()*(S%d/100)^2/4),2)" % (k, k),
                      "=ROUND(M%d/T%d,2)" % (k, k), "=ROUND(N%d-P%d,2)" % (k, k), "=ROUND(O%d-Q%d,2)" % (k, k),
-                     '=IF(AND(V%d<=1,U%d>=0.6,U%d<=5,W%d<=%s,X%d<=%s),"CUMPLE","REVISAR")' % (k, k, k, k, Q["prof_max"], k, Q["prof_max"]),
-                     "=ROUND(MAX(0,(P%d-Q%d)-R%d/1000*E%d),2)" % (k, k, k, k), calle], azul=(18,))
+                     f_yd("(K%d/T%d)" % (k, k)), f_v("Y%d" % k, "U%d" % k), f_yd("(M%d/T%d)" % (k, k)), f_v("AA%d" % k, "U%d" % k),
+                     '=IF(AND(AA%d<=%s,Z%d>=%s,AB%d<=%s,W%d<=%s,X%d<=%s),"CUMPLE","REVISAR")' % (k, PH["llen"], k, PH["vmin"], k, PH["vmax"], k, PH["pmax"], k, PH["pmax"]),
+                     '=TRIM(IF(AA%d>%s,"llenado ","")&IF(Z%d<%s,"velocidad minima ","")&IF(AB%d>%s,"velocidad maxima ","")&IF(MAX(W%d,X%d)>%s,"profundidad",""))' % (k, PH["llen"], k, PH["vmin"], k, PH["vmax"], k, k, PH["pmax"]),
+                     "=IFERROR(ROUND(Q%d-INDEX(POZOS!$E$5:$E$%d,MATCH(C%d,POZOS!$A$5:$A$%d,0)),2),0)" % (k, uz, k, uz), calle], azul=(18,))
     fila(ws, u + 1, ["TOTAL", "", "", "", "=ROUND(SUM(E5:E%d),2)" % u, "=ROUND(SUM(F5:F%d),2)" % u], negr=True)
+    fila(ws, u + 2, ["Tramos por revisar", "", "", "", '=COUNTIF(AC5:AC%d,"REVISAR")' % u])
+    fila(ws, u + 4, ["Nota: solo se listan los tramos que conducen gasto. El tirante y la velocidad reales salen de Manning en seccion circular parcialmente llena (hoja REL_HIDRAULICAS). "
+                     "No se recorta pendiente ni velocidad: lo que rebasa un limite de PARAMETROS queda en REVISAR."])
+    wr = wb.create_sheet("REL_HIDRAULICAS")
+    hoja(wr, "RELACIONES HIDRAULICAS DEL TUBO CIRCULAR PARCIALMENTE LLENO (Manning, n constante; tabla de consulta a 5 decimales)", ["y/D", "Q / Q tubo lleno", "V / V tubo lleno"], [12, 18, 18])
+    for i in range(N_LL + 1):
+        k = 5 + i
+        th = "2*ACOS(1-2*A%d)" % k
+        fila(wr, k, [i / 100.0, 0 if i == 0 else "=ROUND((%s-SIN(%s))^(5/3)/(2*PI()*(%s)^(2/3)),5)" % (th, th, th), 0 if i == 0 else "=ROUND(((%s-SIN(%s))/(%s))^(2/3),5)" % (th, th, th)])
+        wr.cell(k, 2).number_format = wr.cell(k, 3).number_format = "0.00000"
     # --- carcamos
     wc = wb.create_sheet("CARCAMOS")
-    hoja(wc, "CARCAMOS DE BOMBEO Y LINEAS A PRESION (por vialidad)",
+    hoja(wc, "CARCAMOS DE BOMBEO Y LINEAS A PRESION (por vialidad). El golpe de ariete es una estimacion PRELIMINAR con Joukowsky (cierre instantaneo)",
          ["Carcamo", "Pozo", "Viviendas que recibe", "Llega al pozo", "Descarga a tramo", "Q medio (l/s)", "Q max. instantaneo (l/s)", "Longitud a presion (m)", "Desnivel (m)",
-          "Diametro (mm)", "Velocidad (m/s)", "Perdida hf (m)", "Carga dinamica total (m)", "Potencia (HP)"], [11, 9, 12, 11, 12, 10, 12, 12, 10, 10, 10, 10, 12, 10])
+          "Q de bombeo (l/s)", "Diametro teorico por velocidad maxima (mm)", "Diametro adoptado (mm)", "Velocidad (m/s)", "Perdida hf (m)", "Carga dinamica total (m)", "Potencia (HP)",
+          "Volumen util minimo (m3)", "Ciclo a Q medio (min)", "Arranques por hora a Q medio", "Sobrepresion Joukowsky (m)", "Presion maxima estimada (mca)", "Estatus"],
+         [11, 9, 12, 11, 12, 10, 12, 12, 10, 11, 13, 11, 10, 10, 12, 10, 11, 11, 11, 12, 12, 12])
     for i, c in enumerate(D["carc"]):
         k = 5 + i
         fila(wc, k, [c["id"], "PV-%02d" % nodos[c["nodo"]]["num"], "=ROUND(SUMIF(SANITARIO!$D$5:$D$%d,A%d,SANITARIO!$G$5:$G$%d)+SUMIF($E$5:$E$%d,A%d,$C$5:$C$%d),2)" % (u, k, u, uc, k, uc),
                      "PV-%02d" % nodos[c["dest"]]["num"], c["desc"], "=ROUND(C%d*PARAMETROS!$B$6*PARAMETROS!$B$7*PARAMETROS!$B$10/86400,2)" % k,
                      "=ROUND(F%d*IF(C%d*PARAMETROS!$B$6<1000,3.8,MAX(2.17,1+14/(4+SQRT(C%d*PARAMETROS!$B$6/1000)))),2)" % (k, k, k), round(c["long"], 2), round(c["desnivel"], 2),
-                     "=PARAMETROS!$B$29", "=ROUND(G%d/1000/(PI()*(J%d/1000)^2/4),2)" % (k, k),
-                     "=ROUND(10.674*(G%d/1000)^1.852/(PARAMETROS!$B$13^1.852*(J%d/1000)^4.871)*H%d,2)" % (k, k, k), "=ROUND(I%d+L%d,2)" % (k, k),
-                     "=ROUND(G%d*M%d/(76*PARAMETROS!$B$28),2)" % (k, k)])
+                     "=ROUND(MAX(G%d,%s*PI()*(PARAMETROS!$B$29/1000)^2/4*1000),2)" % (k, PH["vimin"]),
+                     "=ROUND(SQRT(4*J%d/1000/(PI()*%s))*1000,2)" % (k, PH["vimax"]), round(c["d"] * 1000, 2),
+                     "=ROUND(J%d/1000/(PI()*(L%d/1000)^2/4),2)" % (k, k),
+                     "=ROUND(10.674*(J%d/1000)^1.852/(PARAMETROS!$B$13^1.852*(L%d/1000)^4.871)*H%d,2)" % (k, k, k), "=ROUND(I%d+N%d,2)" % (k, k),
+                     "=ROUND(J%d*O%d/(76*PARAMETROS!$B$28),2)" % (k, k),
+                     "=ROUND(3600/%s*J%d/4/1000,2)" % (PH["narr"], k),
+                     "=ROUND(IF(AND(F%d>0,J%d>F%d),(Q%d*1000/F%d+Q%d*1000/(J%d-F%d))/60,0),2)" % (k, k, k, k, k, k, k, k),
+                     "=ROUND(IF(R%d>0,60/R%d,0),2)" % (k, k), "=ROUND(%s*M%d/9.81,2)" % (PH["cel"], k), "=ROUND(O%d+T%d,2)" % (k, k),
+                     '=IF(AND(L%d>=K%d,M%d>=%s,M%d<=%s,S%d<=%s,U%d<=%s),"CUMPLE","REVISAR")' % (k, k, k, PH["vimin"], k, PH["vimax"], k, PH["narr"], k, PH["ptrab"])], azul=(11,))
     if not D["carc"]:
         fila(wc, 5, ["sin carcamos"])
+    fila(wc, uc + 2, ["Q de bombeo: el mayor entre el gasto maximo instantaneo y el que mantiene la velocidad minima en el diametro minimo de PARAMETROS. Volumen util minimo = (3600 / arranques por hora) x Q de bombeo / 4."])
+    fila(wc, uc + 3, ["Golpe de ariete: sobrepresion = celeridad x velocidad / 9.81 (Joukowsky). Es una estimacion preliminar; el proyecto ejecutivo requiere el analisis de transitorios y la curva del equipo."])
     # --- pozos
     wz = wb.create_sheet("POZOS")
-    hoja(wz, "CUADRO DE POZOS DE VISITA", ["Pozo", "X", "Y", "Rasante (m)", "Plantilla (m)", "Profundidad (m)", "Tipo"], [10, 14, 14, 13, 13, 13, 26])
+    hoja(wz, "CUADRO DE POZOS DE VISITA (solo los que tienen tuberia)", ["Pozo", "X", "Y", "Rasante (m)", "Plantilla (m)", "Profundidad (m)", "Tipo", "Estatus"], [10, 14, 14, 13, 13, 13, 26, 12])
     cn = {c["nodo"] for c in D["carc"]}
-    for i, kk in enumerate(sorted(nodos, key=lambda q: nodos[q]["num"])):
+    for i, kk in enumerate(pzs):
         iv = D["inv"].get(kk, 1e9)
-        iv = nodos[kk]["zr"] - Q["colchon"] - 0.2 if iv > 1e8 else iv
+        iv = nodos[kk]["zr"] - Q["colchon"] - Q["diam_ds"][0] if iv > 1e8 else iv
         fila(wz, 5 + i, ["PV-%02d" % nodos[kk]["num"], round(nodos[kk]["xy"][0], 2), round(nodos[kk]["xy"][1], 2), round(nodos[kk]["zr"], 2), round(iv, 2), "=ROUND(D%d-E%d,2)" % (5 + i, 5 + i),
-                         "carcamo de bombeo" if kk in cn else "comun"])
+                         "carcamo de bombeo" if kk in cn else ("cabeza de atarjea" if nodos[kk].get("cabeza") else "comun"), '=IF(F%d<=%s,"CUMPLE","REVISAR")' % (5 + i, PH["pmax"])])
     # --- agua potable
     wa = wb.create_sheet("AGUA_POTABLE")
-    hoja(wa, "RED DE AGUA POTABLE: GASTOS, PERDIDAS Y PRESIONES POR TRAMO",
+    hoja(wa, "RED DE AGUA POTABLE: GASTOS, PERDIDAS Y PRESIONES POR TRAMO (dinamica con gasto maximo horario y estatica sin gasto)",
          ["Tramo", "Crucero inicio", "Crucero fin", "Alimentado por", "Longitud (m)", "Viviendas propias", "Viviendas acumuladas", "Q max. horario (l/s)", "Diametro (mm)",
-          "Velocidad (m/s)", "Perdida hf (m)", "Piezometrica inicio (m)", "Piezometrica fin (m)", "Cota terreno fin (m)", "Presion disponible (mca)", "Estatus", "Calle"],
-         [10, 10, 10, 12, 11, 11, 12, 12, 10, 10, 10, 13, 13, 12, 12, 12, 18])
+          "Velocidad (m/s)", "Perdida hf (m)", "Valvula reductora al inicio (VRP)", "Cota terreno inicio (m)", "Cota terreno fin (m)", "Piezometrica estatica (m)",
+          "Piezometrica dinamica inicio (m)", "Piezometrica dinamica fin (m)", "Presion estatica fin (mca)", "Presion dinamica fin (mca)", "Estatus", "Calle"],
+         [10, 10, 10, 12, 11, 11, 12, 12, 10, 10, 10, 12, 12, 12, 13, 13, 13, 12, 12, 16, 18])
     ua = 4 + len(A["rows"])
     for i, r in enumerate(A["rows"]):
         k = 5 + i
         s = segsA[r["seg"]]
+        al = "MATCH(D%d,$A$5:$A$%d,0)" % (k, ua)
         fila(wa, k, [s["id"], "C-%02d" % nodosA[r["up"]]["num"], "C-%02d" % nodosA[r["dn"]]["num"], segsA[r["alim"]]["id"] if r["alim"] is not None else "TANQUE",
                      round(s["long"], 2), round(r["viv"], 2), "=ROUND(F%d+SUMIF($D$5:$D$%d,A%d,$G$5:$G$%d),2)" % (k, ua, k, ua),
                      "=ROUND(G%d*PARAMETROS!$B$6*PARAMETROS!$B$7*PARAMETROS!$B$8*PARAMETROS!$B$9/86400,2)" % k, round(r["d"] * 1000, 2),
                      "=ROUND(H%d/1000/(PI()*(I%d/1000)^2/4),2)" % (k, k),
                      "=ROUND(10.674*(H%d/1000)^1.852/(PARAMETROS!$B$13^1.852*(I%d/1000)^4.871)*E%d,2)" % (k, k, k),
-                     '=ROUND(IF(D%d="TANQUE",PARAMETROS!$B$14,INDEX($M$5:$M$%d,MATCH(D%d,$A$5:$A$%d,0))),2)' % (k, ua, k, ua), "=ROUND(L%d-K%d,2)" % (k, k),
-                     round(nodosA[r["dn"]]["zr"], 2), "=ROUND(M%d-N%d,2)" % (k, k),
-                     '=IF(AND(O%d>=PARAMETROS!$B$15,O%d<=PARAMETROS!$B$16),"CUMPLE",IF(O%d>PARAMETROS!$B$16,"REDUCTORA","BAJA"))' % (k, k, k), E["vias"][s["via"]].get("calle", "")], azul=(8,))
+                     "VRP" if r.get("vrp") else "", round(nodosA[r["up"]]["zr"], 2), round(nodosA[r["dn"]]["zr"], 2),
+                     '=ROUND(IF(L%d="VRP",MIN(M%d+%s,IF(D%d="TANQUE",PARAMETROS!$B$14,INDEX($O$5:$O$%d,%s))),IF(D%d="TANQUE",PARAMETROS!$B$14,INDEX($O$5:$O$%d,%s))),2)' % (k, k, PH["vrp"], k, ua, al, k, ua, al),
+                     '=ROUND(MIN(O%d,IF(D%d="TANQUE",PARAMETROS!$B$14,INDEX($Q$5:$Q$%d,%s))),2)' % (k, k, ua, al), "=ROUND(P%d-K%d,2)" % (k, k),
+                     "=ROUND(O%d-N%d,2)" % (k, k), "=ROUND(Q%d-N%d,2)" % (k, k),
+                     '=IF(R%d>PARAMETROS!$B$16,"ALTA: REVISAR",IF(S%d<PARAMETROS!$B$15,"BAJA: REVISAR","CUMPLE"))' % (k, k), E["vias"][s["via"]].get("calle", "")], azul=(8, 11))
     fila(wa, ua + 1, ["TOTAL", "", "", "", "=ROUND(SUM(E5:E%d),2)" % ua, "=ROUND(SUM(F5:F%d),2)" % ua], negr=True)
+    fila(wa, ua + 2, ["Valvulas reductoras", "", "", "", '=COUNTIF(L5:L%d,"VRP")' % ua])
+    fila(wa, ua + 3, ["Presion estatica maxima (mca)", "", "", "", "=ROUND(MAX(R5:R%d),2)" % ua]); fila(wa, ua + 4, ["Presion dinamica minima (mca)", "", "", "", "=ROUND(MIN(S5:S%d),2)" % ua])
+    fila(wa, ua + 5, ["Tramos por revisar", "", "", "", '=COUNTIF(T5:T%d,"*REVISAR")' % ua])
+    fila(wa, ua + 7, ["Nota: la presion maxima se revisa sin gasto (estatica) y la minima con el gasto maximo horario (dinamica). Escribir VRP en la columna L coloca una valvula reductora al inicio del tramo: "
+                      "de ahi hacia abajo la piezometrica parte de la cota del crucero mas la presion de salida de PARAMETROS."])
+    # --- pluvial: gasto por punto bajo
+    adyA = {}
+    for i, s in enumerate(segsA):
+        adyA.setdefault(s["a"], []).append((s["b"], i)); adyA.setdefault(s["b"], []).append((s["a"], i))
+    PE = calc_esc(E, Q, nodosA, segsA, adyA)
+    wl = wb.create_sheet("PLUVIAL")
+    hoja(wl, "GASTO PLUVIAL POR PUNTO BAJO (metodo racional, Q = 2.778 C i A)", ["Punto bajo", "Crucero", "X", "Y", "Area tributaria (ha)", "Gasto (l/s)"], [22, 12, 14, 14, 14, 14])
+    ul = 4 + max(len(PE["bajos"]), 1)
+    for i, b in enumerate(PE["bajos"]):
+        k = 5 + i
+        fila(wl, k, [b["id"], "C-%02d" % nodosA[b["nodo"]]["num"], round(nodosA[b["nodo"]]["xy"][0], 2), round(nodosA[b["nodo"]]["xy"][1], 2), round(b["area"], 2),
+                     "=ROUND(2.778*PARAMETROS!$B$30*PARAMETROS!$B$31*E%d,2)" % k])
+    fila(wl, ul + 1, ["TOTAL A BOCAS DE TORMENTA", "", "", "", "=ROUND(SUM(E5:E%d),2)" % ul, "=ROUND(SUM(F5:F%d),2)" % ul], negr=True)
+    fila(wl, ul + 2, ["Fuera de vialidad (areas verdes y cesion)", "", "", "", "=ROUND(PARAMETROS!$B$32-E%d,2)" % (ul + 1), "=ROUND(2.778*PARAMETROS!$B$30*PARAMETROS!$B$31*E%d,2)" % (ul + 2)])
+    fila(wl, ul + 3, ["TOTAL DEL PREDIO", "", "", "", "=ROUND(E%d+E%d,2)" % (ul + 1, ul + 2), "=ROUND(F%d+F%d,2)" % (ul + 1, ul + 2)], negr=True)
+    fila(wl, ul + 5, ["Periodo de retorno declarado (anos)", "", "", "", "=%s" % PH["tr"]]); fila(wl, ul + 6, ["Duracion declarada (min)", "", "", "", "=%s" % PH["dur"]])
+    fila(wl, ul + 7, ["Intensidad de diseno (mm/h)", "", "", "", "=PARAMETROS!$B$31"])
+    fila(wl, ul + 9, ["Nota: la intensidad es un dato de entrada; debe leerse de la curva intensidad-duracion-periodo de retorno oficial para el periodo y la duracion declarados. Los tres valores son supuestos a confirmar con el organismo operador."])
     # --- electrico
     we = wb.create_sheet("ELECTRICO")
     hoja(we, "CUADRO DE CARGAS POR TRANSFORMADOR, BAJA TENSION Y ALUMBRADO", ["Transformador", "Viviendas", "Demanda (kVA)", "Capacidad (kVA)", "Carga (%)", "Ubicacion", "Estatus"], [22, 12, 14, 14, 12, 26, 12])

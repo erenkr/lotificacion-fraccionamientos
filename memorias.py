@@ -124,8 +124,9 @@ def m_agua(E, Q, nodos, segs, A, ruta):
           ["Presion de salida de la valvula reductora (supuesto)", float(Q["vrp_salida"]), "mca"]], [3.6, 1.4, 1.5], tam=9)
     h1(d, "3. Criterios y referencias")
     vin(d, ["Densidad y dotacion: valores de proyecto editables en los parametros (por omision 5 hab/viv y 300 l/hab/dia).",
-            "Coeficientes de variacion, presiones admisibles y velocidades: Manual de Agua Potable, Alcantarillado y Saneamiento (MAPAS) de CONAGUA.",
-            "Diametros y piezas: valores de proyecto editables (lineas de 102 mm y ramales de 76 mm, valvulas de seccionamiento, piezas de fierro fundido).",
+            "Coeficientes de variacion, presiones admisibles y velocidad maxima: valores editables en los parametros, tomados como supuesto del Manual de Agua Potable, Alcantarillado y Saneamiento (MAPAS) de CONAGUA; confirmar con el organismo operador.",
+            "Diametros: el menor de la lista comercial de los parametros (%s mm) con el que la velocidad no pasa de %.1f m/s; resultaron tramos de %s mm. Valvulas de seccionamiento y piezas: criterio de proyecto."
+            % (", ".join("%d" % round(x * 1000) for x in Q["diam_ap"]), Q["v_ap"], ", ".join("%d" % round(x * 1000) for x in sorted({r["d"] for r in A["rows"]}))),
             "Toda la red corre por vialidad, en la parte baja de la banqueta; solo las tomas llegan al frente de cada lote."])
     h1(d, "4. Gastos de diseno")
     par(d, "Gasto medio: Qmed = P x D / 86,400.   Gasto maximo diario: QMD = Qmed x CVd.   Gasto maximo horario: QMH = QMD x CVh.")
@@ -158,6 +159,24 @@ def m_agua(E, Q, nodos, segs, A, ruta):
             ("Tramos fuera del intervalo admisible: %d (%d por presion estatica alta y %d por presion dinamica baja); quedan marcados REVISAR en la memoria de calculo." % (fuera, altos, bajos)) if fuera
             else "Todos los tramos quedan dentro del intervalo admisible en las dos condiciones.",
             "Cota piezometrica en el tanque: %.2f m." % A["piez"][A["fuente"]]])
+    hid = A.get("hid", [])
+    h1(d, "7. Hidrantes contra incendio y cruces con el drenaje")
+    par(d, "Hidrantes (verificacion declarada): se ubicaron %d hidrantes en cruceros de la red de modo que ningun crucero quede a mas de %.0f m de uno, medido sobre la red (separacion maxima de %.0f m). "
+           "Se revisa que la tuberia que alimenta cada hidrante sea de al menos %d mm. La separacion y el diametro son supuestos editables; no se reviso la red con gasto de incendio."
+           % (len(hid), Q["hidrante_sep"] / 2, Q["hidrante_sep"], round(Q["hidrante_diam"] * 1000)))
+    tabla(d, ["Hidrante", "Crucero", "Tramo que lo alimenta", "Diametro (mm)", "Presion dinamica (mca)", "Estatus"],
+          [[h["id"], "C-%02d" % nodos[h["nodo"]]["num"], segs[h["alim"]]["id"], int(round(h["d"] * 1000)), float(h["pres"]), "REVISAR: diametro" if h["obs"] else "CUMPLE"] for h in hid], [0.9, 0.9, 1.5, 1.1, 1.4, 1.4], tam=8)
+    nrev = sum(1 for h in hid if h["obs"])
+    par(d, ("Hidrantes por revisar: %d de %d, alimentados por tuberia de menos de %d mm. Si el organismo operador confirma el criterio, esos tramos deben subir de diametro." % (nrev, len(hid), round(Q["hidrante_diam"] * 1000)))
+           if nrev else "Todos los hidrantes quedan alimentados por tuberia del diametro minimo supuesto o mayor.")
+    cr = E.get("_cruces_ap_ds") or []
+    if cr:
+        par(d, "Cruces con la red de drenaje sanitario: %d, marcados en los planos AP-01 y DS-01. En todos el agua potable debe pasar por arriba; el lomo del tubo sanitario queda entre %.2f y %.2f m "
+               "bajo la rasante. La separacion vertical libre minima la fija el organismo operador y debe verificarse con la profundidad de instalacion del agua potable, que este anteproyecto no define."
+               % (len(cr), min(c["prof"] for c in cr), max(c["prof"] for c in cr)))
+    fedap = sum(PL._en_federal(E, PL._ap_geom(segs[r["seg"]])) for r in A["rows"])
+    if fedap > 0.05:
+        par(d, "ATENCION: %.1f m de la red quedan dentro de la zona federal del cauce; requiere permiso de CONAGUA." % fedap, negr=True)
     supuestos(d, ["Fuente de abastecimiento y ubicacion del tanque: se supuso un tanque en el punto alto con %.0f m de carga. Falta la factibilidad del organismo operador con el punto y la presion de conexion." % Q["carga_fuente"],
                   ("Zonas de presion: con la fuente supuesta se requieren %d valvulas reductoras; su numero y ubicacion final dependen de la fuente real." % nvrp) if nvrp
                   else "Zonas de presion: con la fuente supuesta no se requieren valvulas reductoras; debe repetirse la revision estatica y dinamica cuando se conozca la fuente real.",
@@ -180,7 +199,7 @@ def m_sanitario(E, Q, nodos, segs, D, ruta):
           ["Gasto medio", float(qm), "l/s"], ["Gasto minimo", float(max(Q["q_min"], 0.5 * qm)), "l/s"], ["Gasto maximo instantaneo", float(qm * M), "l/s"],
           ["Gasto maximo extraordinario", float(qm * M * Q["seguridad"]), "l/s"], ["Material", "PVC serie 20 metrico", ""], ["Sitio de vertido", "Planta de tratamiento", ""]], [3.6, 1.4, 1.5], tam=9)
     h1(d, "3. Criterios y referencias")
-    vin(d, ["Datos de proyecto, material, diametro minimo de 25 cm, descargas de 15 cm y tipos de pozo: criterios de proyecto editables en los parametros.",
+    vin(d, ["Datos de proyecto, material, diametro minimo de %d cm, descargas de 15 cm y tipos de pozo: criterios de proyecto editables en los parametros." % round(Q["diam_ds"][0] * 100),
             "Metodo: MAPAS de CONAGUA. Gasto medio Qmed = P x Ap / 86,400; Harmon M = 1 + 14 / (4 + raiz(P/1000)), con 3.8 para menos de 1,000 habitantes; Qmax inst = M x Qmed; Qmax ext = Cs x Qmax inst.",
             "Capacidad a tubo lleno con Manning: Q = (0.312 / n) x D^(8/3) x S^(1/2). El tirante y la velocidad reales se calculan con Manning en seccion circular parcialmente llena, "
             "a gasto minimo y a gasto maximo extraordinario.",
@@ -188,8 +207,9 @@ def m_sanitario(E, Q, nodos, segs, D, ruta):
             "y velocidad maxima de %.2f m/s. No se recorta pendiente ni velocidad: el tramo que rebasa un limite queda en REVISAR." % (Q["llenado_max"], Q["v_min_ds"], Q["v_max_ds"]),
             "Solo se proyectan los tramos que conducen gasto, y cada pozo tiene una sola salida: el tramo que nace en un cruce arranca en su propia cabeza de atarjea.",
             "La contrapendiente se controla acumulada: si la profundidad en un pozo rebasaria la maxima, el tramo se desvia a la calle mas baja o la cuenca se corta con un carcamo.",
-            "Colchon minimo de %.2f m y profundidad maxima de pozo comun de %.2f m." % (Q["colchon"], Q["prof_max"]),
-            "Toda la red corre por vialidad o por la franja de servicio en area de cesion. Ninguna linea cruza lotes."])
+            "Colchon minimo de %.2f m y profundidad maxima de pozo comun de %.2f m. Las plantillas se fijan al centimetro y ningun tubo es de menor diametro que los que le descargan." % (Q["colchon"], Q["prof_max"]),
+            "Toda la red corre por vialidad o por la franja de servicio en area de cesion. Ninguna linea cruza lotes." if not D["em"].get("cruza") else
+            "La red corre por vialidad o por area de cesion, pero el emisor cruza lotes (ver Resultados)."])
     h1(d, "4. Funcionamiento hidraulico por tramo")
     filas = []
     for r in D["rows"]:
@@ -203,6 +223,8 @@ def m_sanitario(E, Q, nodos, segs, D, ruta):
     par(d, "Emisor a la planta (EM-01): %.2f m de longitud, %d cm de diametro, recibe %.0f viviendas equivalentes; trabaja con y/D = %.2f y %.2f m/s a gasto maximo extraordinario%s."
            % (e["long"], round(e["d"] * 100), e["acum"], e["yext"], e["vext"], (" (REVISAR: %s)" % ", ".join(e["obs"])) if e["obs"] else ""))
     rev = [r for r in D["rows"] if r["obs"]]
+    par(d, "Llenado maximo de la red: y/D = %.2f. Velocidad minima a gasto minimo: %.2f m/s. Velocidad maxima a gasto maximo extraordinario: %.2f m/s."
+           % (max(r["yext"] for r in D["rows"]), min(r["vmin"] for r in D["rows"]), max(r["vext"] for r in D["rows"])))
     if rev:
         par(d, "Tramos por revisar: " + "; ".join("%s (%s)" % (segs[r["seg"]]["id"], ", ".join(r["obs"])) for r in rev) + ".")
     else:
@@ -224,15 +246,34 @@ def m_sanitario(E, Q, nodos, segs, D, ruta):
                "sobrepresion y se compara con la presion de trabajo de la tuberia (%.0f mca). No sustituye el analisis de transitorios del proyecto ejecutivo." % (Q["celeridad"], Q["pres_trabajo_imp"]))
     else:
         par(d, "Toda la red descarga por gravedad; no se requieren carcamos.")
+    cab = sum(1 for k in D["pozos"] if nodos[k].get("cabeza"))
+    cnod = {c["nodo"] for c in D["carc"]}
+    tipos = [PL.tipo_pozo(Q, k in cnod, nodos[k]["zr"] - D["inv"][k], max([r["idn"] - D["inv"][k] for r in D["rows"] if r["dn"] == k] or [0.0]), nodos[k].get("cabeza")) for k in D["pozos"]]
+    cr = D.get("cruces", [])
     h1(d, "6. Resultados")
     prof = max((nodos[k]["zr"] - D["inv"][k] for k in D["pozos"] if D["inv"].get(k, 1e9) < 1e8), default=0.0)
     vin(d, ["Atarjeas y colectores por vialidad: %s m." % format(sum(segs[r["seg"]]["long"] for r in D["rows"] if segs[r["seg"]]["via"] >= 0), ",.2f"),
             "Colector por franja de servicio en area de cesion: %s m." % format(sum(segs[r["seg"]]["long"] for r in D["rows"] if segs[r["seg"]]["via"] < 0), ",.2f"),
             "Pozos de visita: %d (solo los que tienen tuberia; ninguno con dos salidas). Profundidad maxima: %.2f m, contra %.2f m admisibles." % (len(D["pozos"]), prof, Q["prof_max"]),
+            "Tipos de pozo: %s. Se clasifica con caida el pozo donde alguna llegada queda mas de %.2f m arriba de su plantilla (supuesto)."
+            % (", ".join("%d %s" % (tipos.count(t), t) for t in sorted(set(tipos))), Q["caida_pozo"]),
+            "Separacion maxima entre pozos: %.2f m, contra %.0f m admisibles (supuesto a confirmar)." % (max(segs[r["seg"]]["long"] for r in D["rows"]), Q["sep_pozos_max"]),
+            ("Emisor: %.2f m; rebasa la separacion maxima y lleva %d pozo(s) intermedio(s), que no estan dibujados ni contados en el cuadro de pozos." % (e["long"], e["pozos_int"])) if e["pozos_int"]
+            else "Emisor: %.2f m, sin pozos intermedios." % e["long"],
+            "Llegada a la planta: plantilla %.2f m, a %.2f m bajo el terreno natural en ese punto." % (e["idn"], e["zd"] - e["idn"]),
+            ("Cruces con la red de agua potable: %d, marcados en el plano; el lomo del tubo sanitario queda entre %.2f y %.2f m bajo la rasante. La separacion vertical libre la fija el organismo operador."
+             % (len(cr), min(c["prof"] for c in cr), max(c["prof"] for c in cr))) if cr else "No hay cruces con la red de agua potable.",
             "Descargas domiciliarias: %d." % len(E["lotes"]), "Tramos por revisar: %d de %d." % (len(rev), len(D["rows"]))])
+    if D.get("fed", 0.0) > 0.05:
+        par(d, "ATENCION: %.1f m de tuberia quedan dentro de la zona federal del cauce%s. Requiere permiso de CONAGUA y el proyecto del cruce (encamisado o sifon); esta marcado en el plano DS-01."
+               % (D["fed"], " (el emisor la cruza para llegar a la planta)" if e.get("fed", 0.0) > 0.05 else ""), negr=True)
+    if e.get("cruza"):
+        par(d, "ATENCION: el emisor cruza lotes; debe reubicarse la planta o el trazo del emisor.", negr=True)
     supuestos(d, ["Limites de llenado y de velocidad, gasto minimo por tramo%s: son supuestos editables en los parametros; confirmar con el organismo operador y los fabricantes."
                   % (", velocidades en la linea a presion, arranques por hora, celeridad y presion de trabajo de la tuberia" if D["carc"] else ""),
-                  "El colector de la franja de servicio rodea el predio y pasa junto a la zona federal del cuerpo de agua: requiere permiso o un trazo mas corto.",
+                  "El colector de la franja de servicio corre por area de cesion junto al lindero: confirmar la servidumbre y el acceso para mantenimiento." if any(segs[r["seg"]]["via"] < 0 for r in D["rows"])
+                  else "El emisor corre fuera de vialidad, por area de cesion hasta la planta: confirmar la servidumbre y el acceso para mantenimiento.",
+                  "Caida de pozo (%.2f m) y separacion maxima entre pozos (%.0f m): supuestos editables; confirmar con el organismo operador." % (Q["caida_pozo"], Q["sep_pozos_max"]),
                   "La capacidad y el tipo de planta de tratamiento no estan disenados; solo se ubica y se le lleva el gasto.",
                   "Faltan los perfiles de la red y los detalles constructivos de pozos, caidas y descargas.",
                   "No se cotejo contra los lineamientos tecnicos vigentes del organismo operador."])
@@ -251,8 +292,16 @@ def m_pluvial(E, Q, nodos, segs, ady, ruta):
           ["Periodo de retorno declarado", float(Q["tr_pluvial"]), "anos"], ["Duracion de la tormenta declarada", float(Q["dur_lluvia"]), "min"],
           ["Gasto pluvial total", float(qp), "l/s"]], [3.6, 1.4, 1.5], tam=9)
     h1(d, "3. Escurrimiento por vialidad")
-    par(d, "Cada tramo escurre de su extremo alto a su extremo bajo con la pendiente de la rasante propuesta. Las rasantes no tienen columpios dentro de un tramo; "
-           "quedan %d puntos bajos en los nodos de la red, donde se propone boca de tormenta." % len(bajos))
+    col = 0  # columpios de la rasante que caen dentro de un tramo (lejos de sus extremos): ahi el agua no llega al nodo
+    for v in E["vias"]:
+        zr = [q[2] for q in (v.get("perfil") or [])]
+        n = max(v.get("nseg", 1), 1)
+        for i in range(1, len(zr) - 1):
+            pos = i / (len(zr) - 1) * n
+            col += zr[i] < zr[i - 1] - 0.02 and zr[i] < zr[i + 1] - 0.02 and abs(pos - round(pos)) > 0.05
+    par(d, "Cada tramo escurre de su extremo alto a su extremo bajo con la pendiente de la rasante propuesta. %s "
+           "Quedan %d puntos bajos en los nodos de la red, donde se propone boca de tormenta."
+           % ("Las rasantes no tienen columpios dentro de un tramo." if not col else "ATENCION: la rasante tiene %d columpios dentro de un tramo, que requieren boca de tormenta adicional o ajuste de rasante." % col, len(bajos)))
     filas = []
     for s in segs:
         if s["via"] < 0:
@@ -265,12 +314,13 @@ def m_pluvial(E, Q, nodos, segs, ady, ruta):
            "El gasto de cada uno es Q = 2.778 x C x i x A con su area tributaria.")
     fb = [[b["id"], "C-%02d" % nodos[b["nodo"]]["num"], float(b["area"]), float(b["q"])] for b in bajos]
     fb.append(["Suma a bocas de tormenta", "", float(sum(b["area"] for b in bajos)), float(sum(b["q"] for b in bajos))])
-    fb.append(["Fuera de vialidad (areas verdes y cesion)", "", float(P["resto"]), float(2.778 * Q["c_esc"] * Q["i_lluvia"] * P["resto"])])
+    fb.append(["Fuera de vialidad (areas verdes y cesion)", "", float(P["resto"]), float(P["q_resto"])])
     tabla(d, ["Punto bajo", "Crucero", "Area tributaria (ha)", "Gasto (l/s)"], fb, [2.4, 1.0, 1.5, 1.3], tam=8)
     supuestos(d, ["Intensidad de lluvia de %.0f mm/h, periodo de retorno de %.0f anos, duracion de %.0f min y coeficiente de %.2f: son supuestos de anteproyecto. La intensidad no sale de una curva: "
                   "debe leerse de la curva intensidad-duracion-periodo de retorno oficial para el periodo y la duracion que fije el organismo operador." % (Q["i_lluvia"], Q["tr_pluvial"], Q["dur_lluvia"], Q["c_esc"]),
                   "No se disenaron colectores pluviales ni obras de retencion; solo el sentido de escurrimiento, el gasto total y el gasto por punto bajo.",
-                  "Falta el estudio hidrologico del cauce federal que cruza el predio."])
+                  "Falta el estudio hidrologico del cauce federal que cruza el predio y su delimitacion oficial por CONAGUA." if (E.get("fed") is not None and not E["fed"].is_empty)
+                  else "No se identifico cauce con zona federal dentro del predio; si existe un escurrimiento natural, falta su estudio hidrologico."])
     firmas(d); d.save(ruta)
 
 

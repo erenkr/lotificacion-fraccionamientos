@@ -436,12 +436,15 @@ def m_vial(E, Q, ruta):
     TR = [q for q in PL.transiciones(E["vias"], P, Q) if q["L"] > 0]
     kl, ka = PL.kv_vial(P, False, Q), PL.kv_vial(P, True, Q)
     pmn = float(P.get("pend_min", 0.5))
+    hlim = float(P.get("altura_max_talud", 3.0))
     mil = lambda x: format(x, ",.2f")
     h1(d, "1. Objeto")
     par(d, "Justificar las rasantes propuestas, el movimiento de tierras y la estructura de pavimento, dibujados en los planos N-R-01 y PAV-01.")
     h1(d, "2. Criterios de rasante")
     vin(d, ["Cada tramo es una tangente de pendiente uniforme, o dos cuando eso ahorra terracerias. No se admiten bordos (subir para volver a bajar) ni columpios dentro de un tramo.",
             "Pendiente maxima segun la jerarquia de la vialidad (Reglamento Estatal de Zonificacion de Jalisco) y minima obligada de %.1f %% en cada tangente para que el agua escurra." % pmn,
+            "Para cumplir la pendiente minima en todos los tramos, las cotas de los cruces se fijan de abajo hacia arriba desde las salidas del agua: cada cruce queda arriba de sus vecinos mas bajos "
+            "lo que pide la pendiente minima. Nunca se baja un cruce; el desnivel que falta se da con terraplen, que se acepta y se reporta en el capitulo 4.",
             "En cada cambio de pendiente dentro de un tramo se proyecta una curva vertical parabolica de longitud L = K x A. K minimo de %.0f en cresta y %.0f en columpio en calles locales (%.0f km/h), "
             "y de %.0f y %.0f en la avenida (%.0f km/h); longitud minima de %.0f m. %s" % (
                 kl[0], kl[1], kl[3], ka[0], ka[1], ka[3], kl[2],
@@ -458,38 +461,63 @@ def m_vial(E, Q, ruta):
             kmal.append(v["id"])
         if v["long"] > 10 and v.get("ras_min", pmn) < pmn - 0.005:
             planas.append(v["id"])
-        filas.append([v["id"], v.get("calle", ""), float(v["long"]), float(v["perfil"][0][2]), float(v["perfil"][-1][2]), float(v.get("ras_max", 0.0)), float(J.get(v["jer"], {}).get("pend", 10.0)),
-                      float(v.get("ras_min", 0.0)), ("%s L=%.0f K=%.1f" % (cv["tipo"], cv["L"], cv["K"])) if cv else "tangente unica"])
+        c0_, c1_ = (v["perfil"][-1][2], v["perfil"][0][2]) if v.get("cad_inv") else (v["perfil"][0][2], v["perfil"][-1][2])  # en el sentido del cadenamiento, como en el plano
+        filas.append([v["id"], v.get("calle", ""), float(v["long"]), float(c0_), float(c1_), float(v.get("ras_max", 0.0)), float(J.get(v["jer"], {}).get("pend", 10.0)),
+                      float(v.get("ras_min", 0.0)), ("%s L=%.0f K=%.1f" % (cv["tipo"], cv["L"], cv["K"])) if cv else
+                      ("dos tangentes sin curva" if abs(v.get("ras_max", 0.0) - v.get("ras_min", 0.0)) > 0.02 else "tangente unica")])
     tabla(d, ["Tramo", "Calle", "L (m)", "Cota ini.", "Cota fin", "Pend. max (%)", "Permitida (%)", "Pend. min (%)", "Curva vertical"], filas, [0.5, 1.1, 0.6, 0.7, 0.7, 0.7, 0.7, 0.7, 1.2], tam=7)
     if planas:
         par(d, "Tramos que quedan con pendiente menor a la minima de %.1f %%: %s. El desnivel entre sus cruces no alcanza para darla sin hacer columpio o bordo; "
                "hay que resolver su escurrimiento (bombeo, cuneta o boca de tormenta) o mover la cota de los cruces." % (pmn, ", ".join(planas)), negr=True)
     else:
         par(d, "Todos los tramos cumplen la pendiente minima de %.1f %%." % pmn)
+    cvs = [v for v in E["vias"] if v.get("cv") and v["long"] >= 5]
+    if cvs:
+        h2(d, "Curvas verticales")
+        fc = []
+        for v in cvs:
+            c = v["cv"]
+            el, ga, gb, A_, E_ = PL.cv_elementos(v)
+            fc.append([v["id"], c["tipo"]] + [x for _n, s_, z_ in el for x in (PL.cad_txt(PL.cad_de(v, s_)), float(z_))] + [float(ga), float(gb), float(A_), float(c["L"]), float(c["K"]),
+                                                                                                                      float(c.get("K_min", 0.0)), "%.3f" % E_])
+        tabla(d, ["Tramo", "Tipo", "PCV cad.", "PCV cota", "PIV cad.", "PIV cota", "PTV cad.", "PTV cota", "g1 (%)", "g2 (%)", "A (%)", "L (m)", "K", "K min", "E (m)"], fc,
+              [0.45, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.45, 0.45, 0.4, 0.45, 0.4, 0.4, 0.45], tam=6)
+        par(d, "PCV, PIV y PTV son el principio, el punto de inflexion y el final de la curva, en el sentido del cadenamiento; g1 y g2 son las pendientes de entrada y de salida; A es el cambio de pendiente, "
+               "K = L / A y E = A x L / 800 es la ordenada entre el PIV y la curva. Un quiebre menor a 0.3 % no lleva curva.")
     if kmal:
         par(d, "ALERTA: la curva vertical de %s quedo recortada por falta de espacio y su K es menor al minimo; alargar el tramo o suavizar el quiebre." % ", ".join(kmal), negr=True)
     elif any(v.get("cv") for v in E["vias"]):
         par(d, "Todas las curvas verticales cumplen el K minimo.")
     h2(d, "Transiciones en los cruces")
-    par(d, "Verificacion de los quiebres de pendiente en los extremos de los tramos: entre dos tramos que continuan la misma calle, y donde una calle local desemboca en la avenida "
-           "(contra el bombeo de %.1f %% de la avenida, dejando una meseta de %.0f m). Se listan los quiebres mayores a %.1f %%; su curva vertical o meseta se proyecta en el ejecutivo." % (
+    par(d, "En el eje de la avenida la cota de la calle es la de la avenida. Se revisan los quiebres de pendiente en los extremos de los tramos: entre dos tramos que continuan la misma calle "
+           "(curva vertical centrada en el cruce) y donde una calle local sale de la avenida: ahi manda el bombeo de %.1f %% de la avenida hasta su paramento, se deja una meseta de %.0f m con esa "
+           "pendiente y despues va la curva vertical. Se listan los quiebres mayores a %.1f %%. El desnivel en la guarnicion es lo que la rasante del tramo se separa de la superficie de la avenida "
+           "en su guarnicion y es lo que absorbe la transicion. Las transiciones estan dibujadas punteadas en los perfiles del plano N-R-01; se afinan en el proyecto ejecutivo y no entran a los volumenes." % (
                Q["bombeo"], PL.pvial("meseta_largo", Q, P), PL.pvial("quiebre_tol", Q, P)))
     if TR:
-        tabla(d, ["Tramo", "Contra", "Caso", "Quiebre A (%)", "Transicion requerida", "Tangente libre (m)", "Estatus"],
-              [[q["a"], q["b"], "la calle continua" if q["caso"] == "continua" else "desemboca en la avenida", float(q["A"]), "curva en %s L = %.0f m" % (q["tipo"], q["L"]), float(q["libre"]),
-                "cabe" if q["ok"] else "NO CABE"] for q in TR], [0.6, 0.7, 1.6, 0.8, 1.6, 0.9, 0.8], tam=7)
+        tabla(d, ["Tramo", "Contra", "Caso", "Quiebre A (%)", "Transicion", "Tangente libre (m)", "Desnivel en guarnicion (m)", "Estatus"],
+              [[q["a"], q["b"], "la calle continua" if q["caso"] == "continua" else "sale de la avenida", float(q["A"]), "curva en %s L = %.0f m" % (q["tipo"], q["L"]), float(q["libre"]),
+                float(q["esc"]) if q["caso"] == "desemboca" else "-", "cabe" if q["ok"] else "NO CABE"] for q in TR], [0.55, 0.65, 1.3, 0.7, 1.5, 0.8, 0.8, 0.7], tam=7)
         nc = [q for q in TR if not q["ok"]]
         par(d, ("En %d cruces la curva no cabe en la tangente libre: revisar la rasante de esos tramos." % len(nc)) if nc else "En todos los cruces listados la curva cabe en la tangente libre del tramo.", negr=bool(nc))
     else:
         par(d, "No hay quiebres mayores a la tolerancia en los cruces.")
     h1(d, "4. Terracerias")
-    par(d, "Se calculan hasta la subrasante por el metodo del promedio de areas extremas a cada 20 m, con taludes %.1f:1. La caja del pavimento (%.2f m en la avenida y %.2f m en calles locales) "
-           "se excava solo bajo el arroyo; bajo las banquetas la terraceria llega al nivel de rasante. Antes se retira un despalme de %.2f m. Son los mismos volumenes del plano N-R-01 "
-           "y de la hoja TERRACERIAS de la memoria en Excel, donde esta el detalle por cadenamiento." % (TE["talud"], pav["avenida"]["esp"], pav["local"]["esp"], TE["despalme"]))
-    filas = [[v["id"], v.get("calle", ""), float(v["long"]), float(v.get("h_corte", 0.0)), float(v.get("h_relleno", 0.0)), float(v["corte"]), float(v["relleno"]), float(v["despalme"])]
-             for v in E["vias"] if len(v.get("perfil") or []) >= 2]
-    filas.append(["TOTAL", "", float(sum(f[2] for f in filas)), "", "", float(T["corte"]), float(T["terraplen"]), float(T["despalme"])])
-    tabla(d, ["Tramo", "Calle", "L (m)", "Corte max en el eje (m)", "Terraplen max en el eje (m)", "Corte (m3)", "Terraplen (m3)", "Despalme (m3)"], filas, [0.6, 1.2, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9], tam=8)
+    par(d, "Se calculan hasta la subrasante por el metodo del promedio de areas extremas: en cada estacion (los cruces y los cadenamientos cerrados a cada 20 m) se calcula el area de corte "
+           "y la de terraplen de la seccion, y el volumen entre dos estaciones es el promedio de sus areas por la distancia. Taludes %.1f:1 en corte y en terraplen. "
+           "La caja del pavimento de %s (%.2f m en la avenida y %.2f m en calles locales) se excava solo bajo el arroyo; bajo las banquetas la terraceria llega al nivel de rasante. "
+           "Antes se retira un despalme de %.2f m en todo el ancho de la terraceria; corte y terraplen se miden desde el terreno ya despalmado. Son los mismos volumenes del plano N-R-01 "
+           "y de la hoja TERRACERIAS de la memoria en Excel, donde esta el detalle por cadenamiento y la curva masa de cada tramo." % (
+               TE["talud"], Q["pavimento"], pav["avenida"]["esp"], pav["local"]["esp"], TE["despalme"]))
+    om = {}
+    for f in TE["filas"]:
+        om[f["via"]["id"]] = f["om"]  # ultima ordenada de curva masa del tramo
+    filas = [[v["id"], v.get("calle", ""), float(v["long"]), float(v.get("h_corte", 0.0)), float(v.get("h_relleno", 0.0)), float(v["corte"]), float(v["relleno"]), float(v["despalme"]),
+              float(om.get(v["id"], 0.0))] for v in E["vias"] if len(v.get("perfil") or []) >= 2]
+    filas.append(["TOTAL", "", float(sum(f[2] for f in filas)), "", "", float(T["corte"]), float(T["terraplen"]), float(T["despalme"]), ""])
+    tabla(d, ["Tramo", "Calle", "L (m)", "Corte max en el eje (m)", "Terraplen max en el eje (m)", "Corte (m3)", "Terraplen (m3)", "Despalme (m3)", "Sobra (+) o falta (-) (m3 compactos)"], filas,
+          [0.55, 1.1, 0.65, 0.8, 0.8, 0.85, 0.85, 0.85, 0.9], tam=7)
+    par(d, "La ultima columna es la curva masa del tramo: su corte por el factor de compactacion menos su terraplen. Las alturas en el eje se miden de rasante a terreno natural.")
     h2(d, "Balance de terracerias")
     tabla(d, ["Concepto", "Volumen (m3)", "Criterio"],
           [["Despalme", float(T["despalme"]), "%.2f m de espesor; se retira aparte" % TE["despalme"]],
@@ -505,7 +533,10 @@ def m_vial(E, Q, ruta):
     else:
         par(d, "El corte no alcanza para formar los terraplenes: faltan %s m3 compactos, que piden %s m3 de material de prestamo medido en banco." % (mil(-T["balance"]), mil(T["prestamo"])), negr=True)
     hm = max(max(v.get("h_corte", 0), v.get("h_relleno", 0)) for v in E["vias"])
-    par(d, "Altura maxima de corte o terraplen en el eje, a nivel de rasante: %.2f m. Con alturas mayores de 3 m se requiere muro de contencion o estudio de estabilidad de taludes." % hm, negr=True)
+    altos = [v["id"] for v in E["vias"] if max(v.get("h_corte", 0), v.get("h_relleno", 0)) > hlim]
+    par(d, "Altura maxima de corte o terraplen en el eje, a nivel de rasante: %.2f m. Con alturas mayores de %.1f m se requiere muro de contencion o estudio de estabilidad de taludes." % (hm, hlim), negr=True)
+    if altos:
+        par(d, "ALERTA: rebasan esa altura los tramos %s; estan senalados en el plano N-R-01 y en la hoja TERRACERIAS." % ", ".join(altos), negr=True)
     h1(d, "5. Estructura de pavimento")
     rig = pav["rigido"]
     A_, L_ = pav["avenida"], pav["local"]
@@ -542,7 +573,7 @@ def m_vial(E, Q, ruta):
         par(d, "Fuente: " + PL.FUENTES_VIAL["flexible"])
     if pav["gi"] is not None:
         hg = A_["capas"][pav["gi"]]["hgeo"] * 100
-        par(d, ("Geocelda de confinamiento de %.0f cm de altura en el fondo de la capa de %s, sobre geotextil separador. " % (hg, Q["geocelda"]))
+        par(d, ("Geocelda de confinamiento de %.0f cm de altura en el fondo de la capa de %s, sobre geotextil separador. " % (hg, A_["capas"][pav["gi"]]["nombre"].split()[0].lower()))
             + ("No entra al calculo de la losa." if rig else "El factor de mejora de %.2f se aplica solo a esos %.0f cm, no a toda la capa." % (Q["geocelda_factor"], hg)))
     sup = ["CBR de la subrasante de %.0f %% y transito de diseno: son supuestos; se sustituyen con el estudio de mecanica de suelos y el aforo." % Q["cbr"],
            "Despalme de %.2f m, abundamiento de %.2f y compactacion de %.2f: supuestos por confirmar con mecanica de suelos. El balance supone que todo el corte sirve para terraplen." % (TE["despalme"], TE["abundamiento"], TE["compactacion"]),
@@ -551,15 +582,16 @@ def m_vial(E, Q, ruta):
     if Q["pavimento"] == "empedrado":
         sup.append("Coeficiente estructural del empedrado a = %.2f: valor conservador de anteproyecto por confirmar con mecanica de suelos. %s" % (A_["capas"][0]["a"], PL.FUENTES_VIAL["empedrado"]))
     elif Q["pavimento"] == "adoquin":
-        sup.append("El coeficiente estructural del adoquin con su cama de arena (a = %.2f) es un equivalente que debe validarse." % A_["capas"][0]["a"])
+        sup.append("Coeficiente estructural del adoquin con su cama de arena a = %.2f sobre 11 cm, que da el SN de 1.82 de la fuente; validar con el fabricante. %s" % (A_["capas"][0]["a"], PL.FUENTES_VIAL["adoquin"]))
     if rig:
         sup.append("MR, f'c, k, J, Cd, So y serviciabilidad del pavimento rigido son supuestos de anteproyecto, editables en la hoja PAVIMENTO.")
     else:
         sup.append("Los coeficientes de base (0.14) y subbase (0.11) son valores usuales de anteproyecto; se confirman con la calidad real de los bancos.")
     if pav["gi"] is not None and not rig:
         sup.append("El factor de mejora por geocelda (%.2f) es de anteproyecto; lo define el fabricante con su metodo de diseno." % Q["geocelda_factor"])
-    sup.append("Las curvas verticales o mesetas de los cruces estan verificadas pero no dibujadas en el perfil; se proyectan en el ejecutivo.")
-    sup.append(("Las alturas de corte y terraplen de este trazo son altas (%.2f m); conviene evaluar una traza mas pegada a las curvas de nivel antes de pasar a ejecutivo." % hm) if hm > 3 else ("La altura maxima de corte o terraplen en el eje es de %.2f m; no requiere muro de contencion por altura." % hm))
+    sup.append("Las transiciones de los cruces (meseta y curva vertical) estan dibujadas en los perfiles como solucion geometrica propuesta; se afinan en el ejecutivo y no entran a los volumenes.")
+    sup.append("Los grados de compactacion y espesores de capa anotados en el plano PAV-01 son de anteproyecto; los fija el estudio de mecanica de suelos.")
+    sup.append(("Las alturas de corte y terraplen de este trazo son altas (%.2f m); conviene evaluar una traza mas pegada a las curvas de nivel antes de pasar a ejecutivo." % hm) if hm > hlim else ("La altura maxima de corte o terraplen en el eje es de %.2f m; no requiere muro de contencion por altura." % hm))
     supuestos(d, sup)
     firmas(d); d.save(ruta)
 

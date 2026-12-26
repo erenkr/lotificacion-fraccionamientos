@@ -8,7 +8,7 @@ Programas en Python que, a partir de un DXF con el polígono del predio y sus cu
 
 ## Ejemplo
 
-Resultado sobre el predio de muestra incluido en `ejemplos/predio_ejemplo.dxf` (un terreno inventado de 9.4 hectáreas): 385 lotes H4-U, 16 % de cesión.
+Resultado sobre el predio de muestra incluido en `ejemplos/predio_ejemplo.dxf` (un terreno inventado de 9.4 hectáreas): 393 lotes H4-U, 16 % de cesión.
 
 ![Lotificación del predio de ejemplo](docs/lotificacion.jpg)
 
@@ -36,7 +36,11 @@ pip install -r requirements.txt
 
 - **Polígono del predio**: una polilínea cerrada. Se reconoce por el nombre de la capa (POLIGONO, LINDERO, LIMITE, PREDIO, TERRENO) o, si no hay, se toma la polilínea cerrada más grande.
 - **Curvas de nivel**: polilíneas con elevación, o puntos con cota.
-- **Acceso** (opcional): un punto, círculo o bloque en una capa que contenga ACCESO o ENTRADA.
+- **Polígono sin capa propia**: si no hay capa de polígono, se toma la polilínea cerrada sin elevación más grande; una polilínea cerrada con elevación se considera curva de nivel y nunca se usa como predio. Al correr, el programa avisa qué capa eligió y cuántas entidades omitió.
+- **Salidas** (marcarlas antes de iniciar el proyecto): un punto, círculo, bloque o texto sobre el lindero, en una capa cuyo nombre contenga SALIDA, ACCESO o ENTRADA. El número distingue cada una y puede ir en el nombre de la capa (`SALIDA 1`, `SALIDA 2`), en el nombre del bloque o en un texto junto a la marca (`SALIDA 2`).
+  - `SALIDA 1` es el ingreso principal: de ahí parte el eje vial único. Una sola marca sin número se toma como SALIDA 1.
+  - `SALIDA 2` se registra en el resumen (`salidas`) y en el estado, se dibuja en el DXF (capa SALIDAS) y en el PNG, y genera una observación con su distancia a la vialidad más cercana. El programa no la liga sola a la red vial: el tramo de liga lo define el proyectista.
+  - Sin marcas, el ingreso se toma del parámetro `acceso` o del punto medio del lado más largo.
 - **Cauces y restricciones** (opcional): capas que contengan ARROYO, CAUCE, RESTRIC, SERVID o FEDERAL. Se respeta una franja de 10 m.
 
 Unidades en metros. Un DWG hay que guardarlo antes como DXF.
@@ -72,6 +76,10 @@ El paso 1 tarda unos tres minutos con el predio de ejemplo; el paso 2, cerca de 
 | `colectora`, `local` | Sección de la avenida y de las calles |
 | `comercial_pct` | Porcentaje de área comercial |
 | `ptar` | Reserva sitio para planta de tratamiento |
+| `lote_area_max_factor` | Tope de superficie de lote, en veces el lote tipo (2.25 por omisión; criterio de proyecto, no de reglamento). El lote que lo rebasa se parte si su frente da para dos lotes |
+| `lote_excedente_a_cesion` | Si el lote de más no se puede partir, su fondo excedente pasa a la cesión colindante y la misma superficie sale de un parque como lote con frente a calle (verdadero por omisión) |
+| `lote_fondo_max` | Fondo a partir del cual un lote se reporta como observación (30 m por omisión) |
+| `cesion_min_poligono` | Superficie mínima de un polígono de cesión (60 m² por omisión); los menores se integran al lote o comercio vecino y la cesión se repone para conservar el porcentaje |
 
 El resto de valores por omisión está en el diccionario `DEF` al inicio de `motor.py`.
 

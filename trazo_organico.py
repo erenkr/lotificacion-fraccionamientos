@@ -49,18 +49,33 @@ def lineas(g):
 def leer_dxf(ruta, P):
     doc = ezdxf.readfile(ruta)
     ent, cotas, restr, afect = [], [], [], []
-    acc = None
+    marcas, omit = [], {}  # marcas de salida: [numero o None, (x, y), es_texto]
+    pat_s = r"SALIDA|ACCES|ENTRADA"
+
+    def num_salida(s_):
+        m = re.search(r"(?:SALIDA|ACCESO?|ENTRADA)\D{0,3}(\d+)", s_.upper())
+        return int(m.group(1)) if m else None
+
     for e in doc.modelspace():
         t, capa = e.dxftype(), e.dxf.layer.upper()
-        if t in ("POINT", "CIRCLE", "INSERT") and re.search("ACCES|ENTRADA", capa):
+        if t in ("POINT", "CIRCLE", "INSERT") and re.search(pat_s, capa):
             c = e.dxf.location if t == "POINT" else (e.dxf.center if t == "CIRCLE" else e.dxf.insert)
-            acc = (c.x, c.y)
+            marcas.append([num_salida(capa) or (num_salida(e.dxf.name) if t == "INSERT" else None), (c.x, c.y), False])
+            continue
+        if t in ("TEXT", "MTEXT"):
+            s_ = e.plain_text() if t == "MTEXT" else e.dxf.text
+            if re.search(pat_s, capa) or num_salida(s_):
+                c = e.dxf.insert
+                marcas.append([num_salida(s_) or num_salida(capa), (c.x, c.y), True])
+            else:
+                omit[t] = omit.get(t, 0) + 1
             continue
         if t == "POINT" and abs(e.dxf.location.z) > 1e-9 and (not P["capa_cotas"] or re.search(P["capa_cotas"].upper(), capa)):
             cotas.append(dict(capa=capa, pts=[(e.dxf.location.x, e.dxf.location.y, e.dxf.location.z)], cerrada=False,
                               z=e.dxf.location.z, zvar=0.0))
             continue
         if t not in ("LWPOLYLINE", "POLYLINE", "SPLINE", "LINE", "ARC"):
+            omit[t] = omit.get(t, 0) + 1
             continue
         try:
             p = ezpath.make_path(e)
@@ -88,11 +103,44 @@ def leer_dxf(ruta, P):
     if not cand:
         sys.exit("ERROR: el DXF no tiene ninguna polilinea cerrada para usar como poligono.")
     por_capa = [e for e in cand if re.search(pat_p, e["capa"])]
-    planas = [e for e in cand if abs(e["z"]) < 1e-9]
-    grupo = por_capa or planas or cand
+    # sin capa de poligono: una polilinea cerrada con elevacion es una curva de nivel, no el predio
+    planas = [e for e in cand if abs(e["z"]) < 1e-9 and e["zvar"] < 1e-9 and not re.search("CURVA|NIVEL|CONTOUR|TOPO", e["capa"])]
+    grupo = por_capa or planas
+    if not grupo:
+        sys.exit("ERROR: no se encontro el poligono del predio. Hay %d polilineas cerradas, pero todas tienen elevacion o estan en capas de curvas de nivel "
+                 "y no se toman como predio. Dibuje el lindero como polilinea cerrada en una capa llamada POLIGONO (o LINDERO, LIMITE, PREDIO, TERRENO), "
+                 "o indique la capa con el parametro capa_poligono." % len(cand))
     lim = max(grupo, key=lambda e: Polygon([q[:2] for q in e["pts"]]).area)
     site = Polygon([q[:2] for q in lim["pts"]]).buffer(0)
     site = max(polis(site), key=lambda g: g.area)
+    print("  poligono del predio: capa %s (%s), %.2f m2; %d polilineas cerradas mas no se usaron como predio (%d de ellas con elevacion)%s." % (
+        lim["capa"], "reconocida por el nombre de la capa" if por_capa else "sin capa de poligono: se tomo la polilinea cerrada sin elevacion mas grande", site.area,
+        len(cand) - 1, sum(1 for e in cand if e is not lim and (abs(e["z"]) > 1e-9 or e["zvar"] > 1e-9)),
+        "" if por_capa else "; para evitar dudas ponga el lindero en una capa POLIGONO"), file=sys.stderr)
+    if omit:
+        print("  entidades del DXF que no se leyeron: %s." % ", ".join("%d %s" % (n, k) for k, n in sorted(omit.items())), file=sys.stderr)
+    # salidas marcadas por el usuario: SALIDA 1 es el ingreso principal; el numero viene en la capa, en el bloque o en un texto junto a la marca
+    for m in [m for m in marcas if m[2] and m[0]]:  # un texto numerado bautiza a la marca sin numero mas cercana
+        cerca = [q for q in marcas if not q[2] and q[0] is None and math.dist(q[1], m[1]) <= P.get("salida_texto_radio", 25.0)]
+        if cerca:
+            min(cerca, key=lambda q: math.dist(q[1], m[1]))[0] = m[0]
+            m[0] = -1
+    salidas = {}
+    for m in [m for m in marcas if m[0] != -1 and not (m[2] and m[0] is None and any(not q[2] for q in marcas))]:
+        n = m[0] or next(k for k in range(1, 99) if k not in salidas and k not in [q[0] for q in marcas])
+        if n in salidas:
+            print("  aviso: SALIDA %d esta marcada mas de una vez; se usa la primera." % n, file=sys.stderr)
+            continue
+        salidas[n] = m[1]
+    acc = None
+    if salidas:
+        n1 = min(salidas)
+        acc = salidas[n1]
+        print("  salidas marcadas en el DXF: %s; el ingreso principal es SALIDA %d." % (
+            ", ".join("SALIDA %d (%.2f, %.2f)" % (k, v[0], v[1]) for k, v in sorted(salidas.items())), n1), file=sys.stderr)
+    else:
+        print("  el DXF no trae salidas marcadas (capa SALIDA 1 / SALIDA 2): el ingreso se toma del parametro acceso o del lado mas largo del predio.", file=sys.stderr)
+    P["_salidas"] = salidas
     pat_c = P["capa_curvas"].upper() if P["capa_curvas"] else None
     curvas = []
     for e in ent:
@@ -105,6 +153,8 @@ def leer_dxf(ruta, P):
         curvas.append(e)
     P["_restr"] = restr
     P["_afect"] = afect
+    if curvas or cotas:
+        print("  topografia: %d curvas de nivel y %d puntos con cota." % (len(curvas), len(cotas)), file=sys.stderr)
     return site, curvas + cotas, acc, ent, lim
 
 

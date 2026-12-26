@@ -1,0 +1,1041 @@
+{
+ "estado": "Jalisco",
+ "clave": "jalisco",
+ "tipo_omision": "H4-U",
+ "ordenamientos": {
+  "CUEJ": {
+   "nombre": "Codigo Urbano para el Estado de Jalisco",
+   "url": "https://transparencia.info.jalisco.gob.mx/sites/default/files/C%C3%93DIGO%20URBANO%20PARA%20EL%20ESTADO%20DE%20JALISCO.pdf",
+   "url_alterna": "https://leyes-mx.com/codigo_urbano_jalisco/176.htm",
+   "consulta": "2026-12-26",
+   "vigencia": "no_confirmada",
+   "nota": "La copia del portal de transparencia no muestra la fecha de la ultima reforma; el articulo 176 coincide con la copia de leyes-mx.com actualizada al 22/12/2026."
+  },
+  "REZJ": {
+   "nombre": "Reglamento Estatal de Zonificacion de Jalisco",
+   "url": "https://transparencia.info.jalisco.gob.mx/sites/default/files/Reglamento%20Estatal%20de%20Zonificacion.pdf",
+   "consulta": "2026-12-26",
+   "publicacion": "Periodico Oficial El Estado de Jalisco, 27 de octubre de 2001",
+   "vigencia": "no_confirmada",
+   "nota": "Texto de 2001; en muchos municipios lo sustituye el reglamento municipal de zonificacion o de urbanizacion: confirmar cual rige en el municipio del predio."
+  }
+ },
+ "equivalencia_motor": {
+  "local": "local",
+  "colectora": "subcolectora"
+ },
+ "no_computa_cesion": [
+  {
+   "valor": "Playas, zonas federales, cauces, escurrimientos, arroyos y cuerpos de agua (bienes nacionales)",
+   "articulo": "181",
+   "fuente": "CUEJ"
+  },
+  {
+   "valor": "Las areas de restriccion o proteccion natural o civil no generan cesion ni entran a su calculo",
+   "articulo": "236",
+   "fuente": "CUEJ"
+  },
+  {
+   "valor": "Los predios menores de 300 m2 no cuentan como cesion, salvo que el porcentaje arroje una superficie menor",
+   "articulo": "183 fr. IV",
+   "fuente": "CUEJ"
+  },
+  {
+   "valor": "Las areas de cesion no se permutan por vialidades; la permuta es parcial y nunca en efectivo",
+   "articulo": "177 y 178",
+   "fuente": "CUEJ"
+  }
+ ],
+ "tipos": {
+  "H1-U": {
+   "nombre": "Habitacional unifamiliar H1-U",
+   "cesion_pct": {
+    "valor": 16.0,
+    "articulo": "176 fr. I",
+    "fuente": "CUEJ",
+    "nota": "Si la densidad pasa de 137 viviendas por hectarea en suelo urbanizable se calcula a 3 m2 por habitante, sin exceder 24 % de la superficie bruta."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "176",
+    "fuente": "CUEJ"
+   },
+   "lote_min_m2": {
+    "valor": 600.0,
+    "articulo": "57 y cuadro 11",
+    "fuente": "REZJ"
+   },
+   "frente_min_m": {
+    "valor": 20.0,
+    "articulo": "57 y cuadro 11",
+    "fuente": "REZJ"
+   },
+   "densidad_max": {
+    "valor": 10,
+    "articulo": "57 y cuadro 11",
+    "fuente": "REZJ",
+    "unidad": "viv/ha"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 20.0,
+      "articulo": "305 fr. X y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El articulo da 25 m para la colectora de doble sentido con estacionamiento en ambos lados; los 20 m solo cuando los lotes miden 30 m o mas de frente y el uso es de baja intensidad."
+     },
+     "arroyo_m": {
+      "valor": 3.5,
+      "articulo": "305 fr. III",
+      "fuente": "REZJ",
+      "nota": "ancho de carril, no del arroyo completo"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (banqueta de la colectora: leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (no localizado en el texto leido; el programa usa 42 m)"
+     }
+    },
+    "colectora menor": {
+     "derecho_via_m": {
+      "valor": 17.0,
+      "articulo": "305 fr. X inciso c y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 42 m)"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "306 fr. VIII y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m o 13 m."
+     },
+     "arroyo_m": {
+      "valor": 3.0,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ",
+      "nota": "ancho de carril"
+     },
+     "banqueta_m": {
+      "valor": 2.4,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "306 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 42.0,
+      "articulo": "306 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 10.0,
+      "articulo": "307 fr. IX y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m (zonas industriales), 12 m o 10 m."
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 10.0,
+      "articulo": "307 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 30.0,
+      "articulo": "307 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": 7.0,
+      "articulo": "307 fr. IX inciso d y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 10 %)"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 30 m)"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": 300.0,
+    "articulo": "307 fr. VIII (local) y 306 fr. VII (subcolectora)",
+    "fuente": "REZJ",
+    "nota": "El programa usa por omision 150 m (retorno_largo_max), mas estricto que el reglamento."
+   },
+   "retorno": {
+    "valor": {
+     "radio_m": 9.0
+    },
+    "articulo": "307 fr. IX",
+    "fuente": "REZJ",
+    "nota": "Radio de 9 m para calle local de 12 o 10 m de derecho de via; 10 m para subcolectora de 13 m y 12 m para la de 15 m (306 fr. VIII). El programa usa 10.2 m."
+   },
+   "obras_minimas": {
+    "valor": [
+     "Las fija por tipo de zona el proyecto definitivo de urbanizacion (normas de diseno)",
+     "Las areas de cesion se entregan urbanizadas"
+    ],
+    "articulo": "257 fr. I inciso g, 184 a 186",
+    "fuente": "CUEJ",
+    "nota": "El Codigo remite a la reglamentacion; no se capturo la lista por zona del Reglamento Estatal de Zonificacion."
+   },
+   "zona_motor": "H1-U",
+   "cos": {
+    "valor": 0.4,
+    "articulo": "57 y cuadro 11",
+    "fuente": "REZJ"
+   },
+   "cus": {
+    "valor": 0.8,
+    "articulo": "57 y cuadro 11",
+    "fuente": "REZJ"
+   },
+   "restriccion_frontal_m": {
+    "valor": 5.0,
+    "articulo": "57 y cuadro 11",
+    "fuente": "REZJ"
+   },
+   "restriccion_posterior_m": {
+    "valor": 3.0,
+    "articulo": "57 y cuadro 11",
+    "fuente": "REZJ"
+   }
+  },
+  "H2-U": {
+   "nombre": "Habitacional unifamiliar H2-U",
+   "cesion_pct": {
+    "valor": 16.0,
+    "articulo": "176 fr. I",
+    "fuente": "CUEJ",
+    "nota": "Si la densidad pasa de 137 viviendas por hectarea en suelo urbanizable se calcula a 3 m2 por habitante, sin exceder 24 % de la superficie bruta."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "176",
+    "fuente": "CUEJ"
+   },
+   "lote_min_m2": {
+    "valor": 300.0,
+    "articulo": "58 y cuadro 12",
+    "fuente": "REZJ"
+   },
+   "frente_min_m": {
+    "valor": 10.0,
+    "articulo": "58 y cuadro 12",
+    "fuente": "REZJ"
+   },
+   "densidad_max": {
+    "valor": 19,
+    "articulo": "58 y cuadro 12",
+    "fuente": "REZJ",
+    "unidad": "viv/ha"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 20.0,
+      "articulo": "305 fr. X y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El articulo da 25 m para la colectora de doble sentido con estacionamiento en ambos lados; los 20 m solo cuando los lotes miden 30 m o mas de frente y el uso es de baja intensidad."
+     },
+     "arroyo_m": {
+      "valor": 3.5,
+      "articulo": "305 fr. III",
+      "fuente": "REZJ",
+      "nota": "ancho de carril, no del arroyo completo"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (banqueta de la colectora: leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (no localizado en el texto leido; el programa usa 42 m)"
+     }
+    },
+    "colectora menor": {
+     "derecho_via_m": {
+      "valor": 17.0,
+      "articulo": "305 fr. X inciso c y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 42 m)"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "306 fr. VIII y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m o 13 m."
+     },
+     "arroyo_m": {
+      "valor": 3.0,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ",
+      "nota": "ancho de carril"
+     },
+     "banqueta_m": {
+      "valor": 2.4,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "306 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 42.0,
+      "articulo": "306 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 10.0,
+      "articulo": "307 fr. IX y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m (zonas industriales), 12 m o 10 m."
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 10.0,
+      "articulo": "307 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 30.0,
+      "articulo": "307 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": 7.0,
+      "articulo": "307 fr. IX inciso d y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 10 %)"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 30 m)"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": 300.0,
+    "articulo": "307 fr. VIII (local) y 306 fr. VII (subcolectora)",
+    "fuente": "REZJ",
+    "nota": "El programa usa por omision 150 m (retorno_largo_max), mas estricto que el reglamento."
+   },
+   "retorno": {
+    "valor": {
+     "radio_m": 9.0
+    },
+    "articulo": "307 fr. IX",
+    "fuente": "REZJ",
+    "nota": "Radio de 9 m para calle local de 12 o 10 m de derecho de via; 10 m para subcolectora de 13 m y 12 m para la de 15 m (306 fr. VIII). El programa usa 10.2 m."
+   },
+   "obras_minimas": {
+    "valor": [
+     "Las fija por tipo de zona el proyecto definitivo de urbanizacion (normas de diseno)",
+     "Las areas de cesion se entregan urbanizadas"
+    ],
+    "articulo": "257 fr. I inciso g, 184 a 186",
+    "fuente": "CUEJ",
+    "nota": "El Codigo remite a la reglamentacion; no se capturo la lista por zona del Reglamento Estatal de Zonificacion."
+   },
+   "zona_motor": "H2-U",
+   "cos": {
+    "valor": 0.6,
+    "articulo": "58 y cuadro 12",
+    "fuente": "REZJ"
+   },
+   "cus": {
+    "valor": 1.2,
+    "articulo": "58 y cuadro 12",
+    "fuente": "REZJ"
+   },
+   "restriccion_frontal_m": {
+    "valor": 5.0,
+    "articulo": "58 y cuadro 12",
+    "fuente": "REZJ"
+   },
+   "restriccion_posterior_m": {
+    "valor": 3.0,
+    "articulo": "58 y cuadro 12",
+    "fuente": "REZJ"
+   }
+  },
+  "H3-U": {
+   "nombre": "Habitacional unifamiliar H3-U",
+   "cesion_pct": {
+    "valor": 16.0,
+    "articulo": "176 fr. I",
+    "fuente": "CUEJ",
+    "nota": "Si la densidad pasa de 137 viviendas por hectarea en suelo urbanizable se calcula a 3 m2 por habitante, sin exceder 24 % de la superficie bruta."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "176",
+    "fuente": "CUEJ"
+   },
+   "lote_min_m2": {
+    "valor": 140.0,
+    "articulo": "59 y cuadro 13",
+    "fuente": "REZJ"
+   },
+   "frente_min_m": {
+    "valor": 8.0,
+    "articulo": "59 y cuadro 13",
+    "fuente": "REZJ"
+   },
+   "densidad_max": {
+    "valor": 39,
+    "articulo": "59 y cuadro 13",
+    "fuente": "REZJ",
+    "unidad": "viv/ha"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 20.0,
+      "articulo": "305 fr. X y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El articulo da 25 m para la colectora de doble sentido con estacionamiento en ambos lados; los 20 m solo cuando los lotes miden 30 m o mas de frente y el uso es de baja intensidad."
+     },
+     "arroyo_m": {
+      "valor": 3.5,
+      "articulo": "305 fr. III",
+      "fuente": "REZJ",
+      "nota": "ancho de carril, no del arroyo completo"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (banqueta de la colectora: leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (no localizado en el texto leido; el programa usa 42 m)"
+     }
+    },
+    "colectora menor": {
+     "derecho_via_m": {
+      "valor": 17.0,
+      "articulo": "305 fr. X inciso c y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 42 m)"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "306 fr. VIII y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m o 13 m."
+     },
+     "arroyo_m": {
+      "valor": 3.0,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ",
+      "nota": "ancho de carril"
+     },
+     "banqueta_m": {
+      "valor": 2.4,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "306 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 42.0,
+      "articulo": "306 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 10.0,
+      "articulo": "307 fr. IX y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m (zonas industriales), 12 m o 10 m."
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 10.0,
+      "articulo": "307 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 30.0,
+      "articulo": "307 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": 7.0,
+      "articulo": "307 fr. IX inciso d y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 10 %)"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 30 m)"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": 300.0,
+    "articulo": "307 fr. VIII (local) y 306 fr. VII (subcolectora)",
+    "fuente": "REZJ",
+    "nota": "El programa usa por omision 150 m (retorno_largo_max), mas estricto que el reglamento."
+   },
+   "retorno": {
+    "valor": {
+     "radio_m": 9.0
+    },
+    "articulo": "307 fr. IX",
+    "fuente": "REZJ",
+    "nota": "Radio de 9 m para calle local de 12 o 10 m de derecho de via; 10 m para subcolectora de 13 m y 12 m para la de 15 m (306 fr. VIII). El programa usa 10.2 m."
+   },
+   "obras_minimas": {
+    "valor": [
+     "Las fija por tipo de zona el proyecto definitivo de urbanizacion (normas de diseno)",
+     "Las areas de cesion se entregan urbanizadas"
+    ],
+    "articulo": "257 fr. I inciso g, 184 a 186",
+    "fuente": "CUEJ",
+    "nota": "El Codigo remite a la reglamentacion; no se capturo la lista por zona del Reglamento Estatal de Zonificacion."
+   },
+   "zona_motor": "H3-U",
+   "cos": {
+    "valor": 0.7,
+    "articulo": "59 y cuadro 13",
+    "fuente": "REZJ"
+   },
+   "cus": {
+    "valor": 1.4,
+    "articulo": "59 y cuadro 13",
+    "fuente": "REZJ"
+   },
+   "restriccion_frontal_m": {
+    "valor": 3.0,
+    "articulo": "59 y cuadro 13",
+    "fuente": "REZJ"
+   },
+   "restriccion_posterior_m": {
+    "valor": 3.0,
+    "articulo": "59 y cuadro 13",
+    "fuente": "REZJ"
+   }
+  },
+  "H4-U": {
+   "nombre": "Habitacional unifamiliar H4-U",
+   "cesion_pct": {
+    "valor": 16.0,
+    "articulo": "176 fr. I",
+    "fuente": "CUEJ",
+    "nota": "Si la densidad pasa de 137 viviendas por hectarea en suelo urbanizable se calcula a 3 m2 por habitante, sin exceder 24 % de la superficie bruta."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "176",
+    "fuente": "CUEJ"
+   },
+   "lote_min_m2": {
+    "valor": 90.0,
+    "articulo": "60 y cuadro 14",
+    "fuente": "REZJ"
+   },
+   "frente_min_m": {
+    "valor": 6.0,
+    "articulo": "60 y cuadro 14",
+    "fuente": "REZJ"
+   },
+   "densidad_max": {
+    "valor": 58,
+    "articulo": "60 y cuadro 14",
+    "fuente": "REZJ",
+    "unidad": "viv/ha"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 20.0,
+      "articulo": "305 fr. X y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El articulo da 25 m para la colectora de doble sentido con estacionamiento en ambos lados; los 20 m solo cuando los lotes miden 30 m o mas de frente y el uso es de baja intensidad."
+     },
+     "arroyo_m": {
+      "valor": 3.5,
+      "articulo": "305 fr. III",
+      "fuente": "REZJ",
+      "nota": "ancho de carril, no del arroyo completo"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (banqueta de la colectora: leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (no localizado en el texto leido; el programa usa 42 m)"
+     }
+    },
+    "colectora menor": {
+     "derecho_via_m": {
+      "valor": 17.0,
+      "articulo": "305 fr. X inciso c y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "305 fr. VII",
+      "fuente": "REZJ",
+      "nota": "4 % en terreno plano y 8 % en lomerio"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 42 m)"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "306 fr. VIII y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m o 13 m."
+     },
+     "arroyo_m": {
+      "valor": 3.0,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ",
+      "nota": "ancho de carril"
+     },
+     "banqueta_m": {
+      "valor": 2.4,
+      "articulo": "cuadro 46",
+      "fuente": "REZJ"
+     },
+     "pend_max_pct": {
+      "valor": 8.0,
+      "articulo": "306 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 42.0,
+      "articulo": "306 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 10.0,
+      "articulo": "307 fr. IX y cuadro 46",
+      "fuente": "REZJ",
+      "nota": "El reglamento admite 15 m (zonas industriales), 12 m o 10 m."
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (leer el cuadro 46)"
+     },
+     "pend_max_pct": {
+      "valor": 10.0,
+      "articulo": "307 fr. III",
+      "fuente": "REZJ",
+      "nota": "5 % a menos de 15 m de una interseccion"
+     },
+     "radio_min_m": {
+      "valor": 30.0,
+      "articulo": "307 fr. IV",
+      "fuente": "REZJ"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": 7.0,
+      "articulo": "307 fr. IX inciso d y cuadro 46",
+      "fuente": "REZJ"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "pend_max_pct": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 10 %)"
+     },
+     "radio_min_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el programa usa 30 m)"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": 300.0,
+    "articulo": "307 fr. VIII (local) y 306 fr. VII (subcolectora)",
+    "fuente": "REZJ",
+    "nota": "El programa usa por omision 150 m (retorno_largo_max), mas estricto que el reglamento."
+   },
+   "retorno": {
+    "valor": {
+     "radio_m": 9.0
+    },
+    "articulo": "307 fr. IX",
+    "fuente": "REZJ",
+    "nota": "Radio de 9 m para calle local de 12 o 10 m de derecho de via; 10 m para subcolectora de 13 m y 12 m para la de 15 m (306 fr. VIII). El programa usa 10.2 m."
+   },
+   "obras_minimas": {
+    "valor": [
+     "Las fija por tipo de zona el proyecto definitivo de urbanizacion (normas de diseno)",
+     "Las areas de cesion se entregan urbanizadas"
+    ],
+    "articulo": "257 fr. I inciso g, 184 a 186",
+    "fuente": "CUEJ",
+    "nota": "El Codigo remite a la reglamentacion; no se capturo la lista por zona del Reglamento Estatal de Zonificacion."
+   },
+   "zona_motor": "H4-U",
+   "cos": {
+    "valor": 0.8,
+    "articulo": "60 y cuadro 14",
+    "fuente": "REZJ"
+   },
+   "cus": {
+    "valor": 1.6,
+    "articulo": "60 y cuadro 14",
+    "fuente": "REZJ"
+   },
+   "restriccion_frontal_m": {
+    "valor": 2.0,
+    "articulo": "60 y cuadro 14",
+    "fuente": "REZJ"
+   },
+   "restriccion_posterior_m": {
+    "valor": 3.0,
+    "articulo": "60 y cuadro 14",
+    "fuente": "REZJ"
+   }
+  }
+ },
+ "verificacion_motor": [
+  {
+   "dato": "ZONAS H1-U a H4-U: superficie, frente, COS, CUS, densidad, restricciones frontal y posterior",
+   "programa": "tabla ZONAS de motor.py",
+   "fuente": "REZJ arts. 57 a 60, cuadros 11 a 14",
+   "resultado": "coincide"
+  },
+  {
+   "dato": "Cesion de 16 % del area bruta",
+   "programa": "cesion_pct = 16.0",
+   "fuente": "CUEJ art. 176 fr. I",
+   "resultado": "coincide",
+   "nota": "El 16 % se sustituye por 3 m2 por habitante (tope 24 %) arriba de 137 viviendas por hectarea; el programa no evalua ese supuesto."
+  },
+  {
+   "dato": "Derecho de via: colectora menor 17, subcolectora 13, local 10, tranquilizada 7 m",
+   "programa": "tabla JERARQ",
+   "fuente": "REZJ arts. 305 a 307 y cuadro 46",
+   "resultado": "coincide",
+   "nota": "13 y 10 m son las opciones menores que admite el reglamento (tambien 15 y 12 m)."
+  },
+  {
+   "dato": "Derecho de via de la colectora: 20 m",
+   "programa": "JERARQ colectora dv = 20",
+   "fuente": "REZJ art. 305 fr. X",
+   "resultado": "condicionado",
+   "nota": "La regla general es 25 m; 20 m solo con lotes de 30 m o mas de frente y uso de baja intensidad. No se cambio el programa."
+  },
+  {
+   "dato": "Pendiente maxima de la colectora: 8 %",
+   "programa": "JERARQ colectora pend = 8",
+   "fuente": "REZJ art. 305 fr. VII",
+   "resultado": "condicionado",
+   "nota": "8 % es para lomerio; en terreno plano el articulo da 4 %. No se cambio el programa."
+  },
+  {
+   "dato": "Pendiente maxima: subcolectora 8 %, local 10 %; radio minimo: subcolectora 42 m, local 30 m",
+   "programa": "tabla JERARQ",
+   "fuente": "REZJ arts. 306 fr. III y IV, 307 fr. III y IV",
+   "resultado": "coincide"
+  },
+  {
+   "dato": "Radio minimo de colectora y colectora menor (42 m); pendiente y radio de la tranquilizada (10 % y 30 m)",
+   "programa": "tabla JERARQ",
+   "fuente": "REZJ",
+   "resultado": "no localizado",
+   "nota": "No aparecieron en los articulos leidos (305 a 308); falta leer el cuadro 46 en el original."
+  },
+  {
+   "dato": "Largo maximo de calle con retorno",
+   "programa": "retorno_largo_max = 150 m; retorno_largo_ladera = 280 m",
+   "fuente": "REZJ arts. 306 fr. VII y 307 fr. VIII: 300 m",
+   "resultado": "programa mas estricto"
+  },
+  {
+   "dato": "Radio del retorno",
+   "programa": "radio_retorno = 10.2 m",
+   "fuente": "REZJ arts. 306 fr. VIII y 307 fr. IX: 9 m (local de 10 o 12 m), 10 m (subcolectora de 13 m)",
+   "resultado": "programa cumple"
+  }
+ ],
+ "notas": [
+  "El programa conserva las reglas fijadas con los planos autorizados del propietario del programa; las diferencias con la fuente se reportan en verificacion_motor y no se corrigen solas.",
+  "En zonas consolidadas la cesion la fijan los reglamentos municipales (CUEJ art. 176)."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

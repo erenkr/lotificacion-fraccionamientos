@@ -1,0 +1,472 @@
+{
+ "estado": "Chihuahua",
+ "clave": "chihuahua",
+ "tipo_omision": "urbano_40_a_80_viv_ha",
+ "ordenamientos": {
+  "LAHOTDUCH": {
+   "nombre": "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano del Estado de Chihuahua",
+   "url": "https://congresochihuahua2.gob.mx/biblioteca/leyes/archivosLeyes/1536.pdf",
+   "consulta": "2026-12-26",
+   "publicacion": "Periodico Oficial No. 79 del 2 de octubre de 2021; ultima reforma POE 2026.04.18 No. 31",
+   "vigencia": "confirmada_en_fuente"
+  }
+ },
+ "equivalencia_motor": {
+  "local": "local",
+  "colectora": "primaria"
+ },
+ "no_computa_cesion": [
+  {
+   "valor": "Predios con pendiente mayor a 15 % (para parques y jardines se aceptan hasta 20 %)",
+   "articulo": "272 fr. I",
+   "fuente": "LAHOTDUCH"
+  },
+  {
+   "valor": "Zonas con restricciones federales, estatales o municipales",
+   "articulo": "272 fr. II",
+   "fuente": "LAHOTDUCH"
+  },
+  {
+   "valor": "Terrenos nivelados con escombro o basura",
+   "articulo": "272 fr. III",
+   "fuente": "LAHOTDUCH"
+  },
+  {
+   "valor": "Camellones de vialidades primarias, secundarias y colectoras; en locales solo si el camellon promedia 10 m o mas",
+   "articulo": "272 fr. IV",
+   "fuente": "LAHOTDUCH"
+  }
+ ],
+ "tipos": {
+  "urbano_hasta_40_viv_ha": {
+   "nombre": "Habitacional urbano, densidad bruta de hasta 40 viviendas por hectarea",
+   "cesion_pct": {
+    "valor": 11.0,
+    "articulo": "271 fr. I inciso a",
+    "fuente": "LAHOTDUCH",
+    "nota": "Puede subir hasta 8 puntos si el plan de desarrollo urbano lo justifica; en desarrollos de mas de una hectarea al menos 30 % de la cesion es parque o jardin (art. 272)."
+   },
+   "base_cesion": {
+    "valor": "total_menos_vialidad_primaria_y_restricciones",
+    "articulo": "271 parrafo final",
+    "fuente": "LAHOTDUCH",
+    "nota": "Superficie total del proyecto menos vialidades primarias y restricciones federales, estatales o municipales (derechos de via, cauces, zonas federales)."
+   },
+   "lote_min_m2": {
+    "valor": 120.0,
+    "articulo": "240 fr. I",
+    "fuente": "LAHOTDUCH",
+    "nota": "250 m2 en municipios de menos de 50,000 habitantes cuando el plan no fija dimension; multifamiliar 200 m2."
+   },
+   "frente_min_m": {
+    "valor": 7.0,
+    "articulo": "240 fr. III",
+    "fuente": "LAHOTDUCH"
+   },
+   "densidad_max": {
+    "valor": 40,
+    "articulo": "271 fr. I",
+    "fuente": "LAHOTDUCH",
+    "nota": "limite del rango de densidad bruta que define este porcentaje de cesion",
+    "unidad": "viv/ha"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija la autoridad municipal (art. 256 fr. VI))"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite a los reglamentos municipales)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Red peatonal y vehicular",
+     "Agua potable",
+     "Agua tratada para areas verdes",
+     "Alcantarillado",
+     "Electrificacion y alumbrado",
+     "Nomenclatura y senalamiento",
+     "Guarniciones, banquetas y pavimento",
+     "Solucion pluvial",
+     "Arbolado: un arbol nativo por vivienda",
+     "Mobiliario urbano",
+     "Sistema contra incendios"
+    ],
+    "articulo": "247",
+    "fuente": "LAHOTDUCH",
+    "nota": "En urbanizacion progresiva: agua, alcantarillado, electrificacion, solucion pluvial, trazo y acceso pavimentado."
+   }
+  },
+  "urbano_40_a_80_viv_ha": {
+   "nombre": "Habitacional urbano, mas de 40 y hasta 80 viviendas por hectarea",
+   "cesion_pct": {
+    "valor": 12.0,
+    "articulo": "271 fr. I inciso b",
+    "fuente": "LAHOTDUCH",
+    "nota": "Puede subir hasta 8 puntos si el plan de desarrollo urbano lo justifica; en desarrollos de mas de una hectarea al menos 30 % de la cesion es parque o jardin (art. 272)."
+   },
+   "base_cesion": {
+    "valor": "total_menos_vialidad_primaria_y_restricciones",
+    "articulo": "271 parrafo final",
+    "fuente": "LAHOTDUCH",
+    "nota": "Superficie total del proyecto menos vialidades primarias y restricciones federales, estatales o municipales (derechos de via, cauces, zonas federales)."
+   },
+   "lote_min_m2": {
+    "valor": 120.0,
+    "articulo": "240 fr. I",
+    "fuente": "LAHOTDUCH",
+    "nota": "250 m2 en municipios de menos de 50,000 habitantes cuando el plan no fija dimension; multifamiliar 200 m2."
+   },
+   "frente_min_m": {
+    "valor": 7.0,
+    "articulo": "240 fr. III",
+    "fuente": "LAHOTDUCH"
+   },
+   "densidad_max": {
+    "valor": 80,
+    "articulo": "271 fr. I",
+    "fuente": "LAHOTDUCH",
+    "nota": "limite del rango de densidad bruta que define este porcentaje de cesion",
+    "unidad": "viv/ha"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija la autoridad municipal (art. 256 fr. VI))"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite a los reglamentos municipales)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Red peatonal y vehicular",
+     "Agua potable",
+     "Agua tratada para areas verdes",
+     "Alcantarillado",
+     "Electrificacion y alumbrado",
+     "Nomenclatura y senalamiento",
+     "Guarniciones, banquetas y pavimento",
+     "Solucion pluvial",
+     "Arbolado: un arbol nativo por vivienda",
+     "Mobiliario urbano",
+     "Sistema contra incendios"
+    ],
+    "articulo": "247",
+    "fuente": "LAHOTDUCH",
+    "nota": "En urbanizacion progresiva: agua, alcantarillado, electrificacion, solucion pluvial, trazo y acceso pavimentado."
+   }
+  },
+  "urbano_mas_de_80_viv_ha": {
+   "nombre": "Habitacional urbano, mas de 80 viviendas por hectarea",
+   "cesion_pct": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (este rango se calcula por vivienda, no por porcentaje)"
+   },
+   "base_cesion": {
+    "valor": "total_menos_vialidad_primaria_y_restricciones",
+    "articulo": "271 parrafo final",
+    "fuente": "LAHOTDUCH",
+    "nota": "Superficie total del proyecto menos vialidades primarias y restricciones federales, estatales o municipales (derechos de via, cauces, zonas federales)."
+   },
+   "lote_min_m2": {
+    "valor": 120.0,
+    "articulo": "240 fr. I",
+    "fuente": "LAHOTDUCH",
+    "nota": "250 m2 en municipios de menos de 50,000 habitantes cuando el plan no fija dimension; multifamiliar 200 m2."
+   },
+   "frente_min_m": {
+    "valor": 7.0,
+    "articulo": "240 fr. III",
+    "fuente": "LAHOTDUCH"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley solo usa la densidad para graduar la cesion)"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija la autoridad municipal (art. 256 fr. VI))"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite a los reglamentos municipales)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Red peatonal y vehicular",
+     "Agua potable",
+     "Agua tratada para areas verdes",
+     "Alcantarillado",
+     "Electrificacion y alumbrado",
+     "Nomenclatura y senalamiento",
+     "Guarniciones, banquetas y pavimento",
+     "Solucion pluvial",
+     "Arbolado: un arbol nativo por vivienda",
+     "Mobiliario urbano",
+     "Sistema contra incendios"
+    ],
+    "articulo": "247",
+    "fuente": "LAHOTDUCH",
+    "nota": "En urbanizacion progresiva: agua, alcantarillado, electrificacion, solucion pluvial, trazo y acceso pavimentado."
+   },
+   "cesion_m2_por_vivienda": {
+    "valor": 20.0,
+    "articulo": "271 fr. I inciso c",
+    "fuente": "LAHOTDUCH"
+   }
+  },
+  "campestre": {
+   "nombre": "Habitacional suburbano, rural o campestre",
+   "cesion_pct": {
+    "valor": 10.0,
+    "articulo": "271 fr. IV",
+    "fuente": "LAHOTDUCH",
+    "nota": "Puede subir hasta 8 puntos si el plan de desarrollo urbano lo justifica; en desarrollos de mas de una hectarea al menos 30 % de la cesion es parque o jardin (art. 272)."
+   },
+   "base_cesion": {
+    "valor": "total_menos_vialidad_primaria_y_restricciones",
+    "articulo": "271 parrafo final",
+    "fuente": "LAHOTDUCH",
+    "nota": "Superficie total del proyecto menos vialidades primarias y restricciones federales, estatales o municipales (derechos de via, cauces, zonas federales)."
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (diez veces el lote minimo del centro de poblacion mas cercano (art. 241); en condominio)"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley solo usa la densidad para graduar la cesion)"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija la autoridad municipal (art. 256 fr. VI))"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite a los reglamentos municipales)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Red peatonal y vehicular",
+     "Agua potable",
+     "Agua tratada para areas verdes",
+     "Alcantarillado",
+     "Electrificacion y alumbrado",
+     "Nomenclatura y senalamiento",
+     "Guarniciones, banquetas y pavimento",
+     "Solucion pluvial",
+     "Arbolado: un arbol nativo por vivienda",
+     "Mobiliario urbano",
+     "Sistema contra incendios"
+    ],
+    "articulo": "247",
+    "fuente": "LAHOTDUCH",
+    "nota": "En urbanizacion progresiva: agua, alcantarillado, electrificacion, solucion pluvial, trazo y acceso pavimentado."
+   }
+  }
+ },
+ "notas": [
+  "La ley clasifica en habitacional urbano y suburbano, rural o campestre (arts. 232, 240 y 241); los tipos de este archivo son los rangos de densidad que graduan la cesion.",
+  "No fija secciones viales, calle cerrada ni retorno: remite a los reglamentos municipales (art. 256).",
+  "En condominio se cede la mitad, mas una superficie igual de parques y jardines de uso comun (art. 271 fr. V)."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

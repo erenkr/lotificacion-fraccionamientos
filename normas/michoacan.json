@@ -1,0 +1,518 @@
+{
+ "estado": "Michoacan",
+ "clave": "michoacan",
+ "tipo_omision": "interes_social",
+ "ordenamientos": {
+  "CDUM": {
+   "nombre": "Codigo de Desarrollo Urbano del Estado de Michoacan de Ocampo",
+   "url": "https://sedum.morelia.gob.mx/wp-content/uploads/2025/03/02-Codigo-de-Desarrollo-Urbano-del-Estado-de-Michoacan.pdf",
+   "consulta": "2026-12-26",
+   "vigencia": "no_confirmada",
+   "nota": "Copia publicada por el municipio de Morelia; la reforma mas reciente que cita es del 31 de agosto de 2022. Confirmar contra el texto del Congreso."
+  }
+ },
+ "equivalencia_motor": {
+  "local": "secundaria",
+  "colectora": "principal"
+ },
+ "no_computa_cesion": [
+  {
+   "valor": "Andadores: no cuentan como area verde ni como donacion",
+   "articulo": "305",
+   "fuente": "CDUM"
+  },
+  {
+   "valor": "Jardines de la seccion vial (camellones, banquetas), salvo las condiciones del articulo",
+   "articulo": "297",
+   "fuente": "CDUM"
+  },
+  {
+   "valor": "Predios con fallas geologicas, derechos federales (lineas de CFE, cuerpos de agua, carreteras, poliductos) o inundables",
+   "articulo": "297",
+   "fuente": "CDUM"
+  }
+ ],
+ "tipos": {
+  "residencial": {
+   "nombre": "Habitacional urbano residencial",
+   "cesion_pct": {
+    "valor": 13.0,
+    "articulo": "329 fr. I",
+    "fuente": "CDUM",
+    "nota": "8 % del area total para equipamiento urbano mas 5 % para area verde."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "329",
+    "fuente": "CDUM",
+    "nota": "area total del desarrollo"
+   },
+   "lote_min_m2": {
+    "valor": 300.0,
+    "articulo": "314",
+    "fuente": "CDUM"
+   },
+   "frente_min_m": {
+    "valor": 12.0,
+    "articulo": "314",
+    "fuente": "CDUM",
+    "nota": "frente sobre vialidad secundaria; sobre colectoras y principales es mayor (ver nota del tipo)"
+   },
+   "densidad_max": {
+    "valor": 150,
+    "articulo": "314",
+    "fuente": "CDUM",
+    "unidad": "hab/ha",
+    "minimo": 51
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 20.0,
+      "articulo": "314",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "314",
+      "fuente": "CDUM"
+     }
+    },
+    "principal": {
+     "derecho_via_m": {
+      "valor": 16.0,
+      "articulo": "314",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.5,
+      "articulo": "314",
+      "fuente": "CDUM"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": 12.0,
+      "articulo": "314",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.0,
+      "articulo": "314",
+      "fuente": "CDUM"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (13 m de seccion y 10 m de arroyo en la fraccion I del art. 304, cuyo tipo de desarrollo no se pudo leer)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 6.0,
+      "articulo": "314",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (art. 304: 120 m en la fraccion I (tipo de desarrollo no legible en la copia) y 90 m para los demas desarrollos)"
+   },
+   "retorno": {
+    "valor": {
+     "diametro_m": 20.0
+    },
+    "articulo": "304",
+    "fuente": "CDUM",
+    "nota": "20 m de diametro tanto en la fraccion I como en la III"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con cloracion",
+     "Alcantarillado sanitario y pluvial",
+     "Guarniciones y banquetas de concreto",
+     "Arbolado",
+     "Pavimento de concreto hidraulico",
+     "Red electrica y alumbrado subterraneos",
+     "Ductos telefonicos",
+     "Placas y senalamiento",
+     "Mobiliario urbano",
+     "Caseta de vigilancia"
+    ],
+    "articulo": "314",
+    "fuente": "CDUM"
+   }
+  },
+  "medio": {
+   "nombre": "Habitacional urbano medio",
+   "cesion_pct": {
+    "valor": 13.0,
+    "articulo": "329 fr. I",
+    "fuente": "CDUM",
+    "nota": "8 % del area total para equipamiento urbano mas 5 % para area verde."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "329",
+    "fuente": "CDUM",
+    "nota": "area total del desarrollo"
+   },
+   "lote_min_m2": {
+    "valor": 200.0,
+    "articulo": "315",
+    "fuente": "CDUM"
+   },
+   "frente_min_m": {
+    "valor": 8.0,
+    "articulo": "315",
+    "fuente": "CDUM",
+    "nota": "frente sobre vialidad secundaria; sobre colectoras y principales es mayor (ver nota del tipo)"
+   },
+   "densidad_max": {
+    "valor": 300,
+    "articulo": "315",
+    "fuente": "CDUM",
+    "unidad": "hab/ha",
+    "minimo": 151
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 18.0,
+      "articulo": "315",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.5,
+      "articulo": "315",
+      "fuente": "CDUM"
+     }
+    },
+    "principal": {
+     "derecho_via_m": {
+      "valor": 15.0,
+      "articulo": "315",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.0,
+      "articulo": "315",
+      "fuente": "CDUM"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": 12.0,
+      "articulo": "315",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 1.5,
+      "articulo": "315",
+      "fuente": "CDUM"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (13 m de seccion y 10 m de arroyo en la fraccion I del art. 304, cuyo tipo de desarrollo no se pudo leer)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 6.0,
+      "articulo": "315",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (art. 304: 120 m en la fraccion I (tipo de desarrollo no legible en la copia) y 90 m para los demas desarrollos)"
+   },
+   "retorno": {
+    "valor": {
+     "diametro_m": 20.0
+    },
+    "articulo": "304",
+    "fuente": "CDUM",
+    "nota": "20 m de diametro tanto en la fraccion I como en la III"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con cloracion",
+     "Alcantarillado sanitario y pluvial",
+     "Guarniciones y banquetas de concreto",
+     "Arbolado",
+     "Pavimento de concreto hidraulico",
+     "Red electrica y alumbrado subterraneos",
+     "Ductos telefonicos",
+     "Placas y senalamiento",
+     "Mobiliario urbano"
+    ],
+    "articulo": "315",
+    "fuente": "CDUM"
+   }
+  },
+  "interes_social": {
+   "nombre": "Habitacional urbano de interes social",
+   "cesion_pct": {
+    "valor": 13.0,
+    "articulo": "329 fr. I",
+    "fuente": "CDUM",
+    "nota": "8 % del area total para equipamiento urbano mas 5 % para area verde."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "329",
+    "fuente": "CDUM",
+    "nota": "area total del desarrollo"
+   },
+   "lote_min_m2": {
+    "valor": 80.0,
+    "articulo": "316",
+    "fuente": "CDUM"
+   },
+   "frente_min_m": {
+    "valor": 5.0,
+    "articulo": "316",
+    "fuente": "CDUM",
+    "nota": "frente sobre vialidad secundaria; sobre colectoras y principales es mayor (ver nota del tipo)"
+   },
+   "densidad_max": {
+    "valor": 500,
+    "articulo": "316",
+    "fuente": "CDUM",
+    "unidad": "hab/ha",
+    "minimo": 301
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 15.0,
+      "articulo": "316",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.0,
+      "articulo": "316",
+      "fuente": "CDUM"
+     }
+    },
+    "principal": {
+     "derecho_via_m": {
+      "valor": 12.0,
+      "articulo": "316",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 1.5,
+      "articulo": "316",
+      "fuente": "CDUM"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": 10.5,
+      "articulo": "316",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 1.2,
+      "articulo": "316",
+      "fuente": "CDUM"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (13 m de seccion y 10 m de arroyo en la fraccion I del art. 304, cuyo tipo de desarrollo no se pudo leer)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 6.0,
+      "articulo": "316",
+      "fuente": "CDUM"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (art. 304: 120 m en la fraccion I (tipo de desarrollo no legible en la copia) y 90 m para los demas desarrollos)"
+   },
+   "retorno": {
+    "valor": {
+     "diametro_m": 20.0
+    },
+    "articulo": "304",
+    "fuente": "CDUM",
+    "nota": "20 m de diametro tanto en la fraccion I como en la III"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable",
+     "Alcantarillado sanitario y pluvial",
+     "Guarniciones y banquetas",
+     "Arbolado",
+     "Pavimento de asfalto (concreto en colectoras)",
+     "Energia y alumbrado subterraneos",
+     "Placas y mobiliario"
+    ],
+    "articulo": "316",
+    "fuente": "CDUM"
+   },
+   "fondo_min_m": {
+    "valor": 16.0,
+    "articulo": "316",
+    "fuente": "CDUM"
+   }
+  }
+ },
+ "notas": [
+  "Frente sobre colectoras y principales: 15 m residencial, 10 m medio y 6 m interes social.",
+  "El tipo popular (arts. 317 a 319) solo lo gestionan organismos publicos de vivienda y no trae lote ni secciones propias: no se capturo. El campestre (art. 321) pide 1,200 m2 y 30 m de frente, con donacion de fraccionamiento suburbano (5 % mas 5 %, art. 329 fr. III).",
+  "Manzanas de 150 m de largo como maximo (art. 308)."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

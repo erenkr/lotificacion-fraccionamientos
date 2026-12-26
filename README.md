@@ -1,116 +1,125 @@
 # Lotificación y planos de fraccionamiento
 
-Programas en Python que, a partir de un DXF con el polígono del predio y sus curvas de nivel, generan un anteproyecto de fraccionamiento habitacional con criterios de Jalisco:
+Herramienta que toma el levantamiento de un predio (un archivo DXF con el lindero y las curvas de nivel) y arma un **anteproyecto de fraccionamiento habitacional**: lotifica, dibuja los planos de urbanización y escribe las memorias de cálculo y los cuadros de áreas.
 
-1. **Lotificación**: vialidades, manzanas, lotes, áreas de cesión, comercio, infraestructura y cuadro de áreas.
-2. **Planos de urbanización**: lotificación, vialidades, rasantes, cesiones, drenaje sanitario, agua potable, media tensión, baja tensión, alumbrado, escurrimientos y pavimentos, en DXF, PDF y PNG.
-3. **Memorias de cálculo y cuadros de áreas**: memorias en Word y cuadros en Excel con fórmulas.
+Está pensada para ingenieros civiles, arquitectos y urbanistas. No hace falta saber programar: se copian unos cuantos comandos y se llena un archivo de parámetros.
 
-## Ejemplo
+## Qué hace y qué no hace
 
-Resultado sobre el predio de muestra incluido en `ejemplos/predio_ejemplo.dxf` (un terreno inventado de 9.4 hectáreas): 393 lotes H4-U, 16 % de cesión.
+**Sí hace**
+
+- Traza vialidades, manzanas, lotes, áreas de cesión, comercio e infraestructura, y prueba varias trazas para quedarse con la mejor.
+- Entrega 11 planos (lotificación, vialidades, rasantes, cesiones, drenaje sanitario, agua potable, media tensión, baja tensión, alumbrado, escurrimientos y pavimentos) en DXF, PDF y PNG.
+- Entrega 5 memorias de cálculo en Word y los cuadros de áreas y el libro de cálculo en Excel, con fórmulas.
+- Marca cada revisión como CUMPLE o REVISAR y lista las observaciones que encontró.
+
+**No hace**
+
+- No sustituye al proyecto ejecutivo ni a los responsables que lo firman.
+- No dibuja perfiles de drenaje ni detalles constructivos.
+- No diseña colectores pluviales, planta de tratamiento, tanque, protecciones eléctricas ni sistema de tierras.
+- No liga sola una segunda salida a la red vial: la registra y la reporta.
+
+## Aviso de alcance
+
+Esto es una herramienta de **anteproyecto**. Los resultados son un punto de partida. Deben ser revisados, corregidos y firmados por los profesionales responsables antes de cualquier trámite u obra.
+
+Varios datos de cálculo son **valores por omisión** (dotación, habitantes por vivienda, kVA por vivienda, lluvia, CBR, tránsito). Hay que sustituirlos con:
+
+- la factibilidad del organismo operador de agua,
+- la factibilidad de CFE,
+- el estudio de mecánica de suelos,
+- la curva de lluvia oficial, y
+- la norma estatal y municipal que aplique al predio.
+
+La lista completa, con el origen de cada dato, está en [Cómo leer los resultados](docs/como_leer_los_resultados.md#supuestos-que-debes-sustituir).
+
+<!-- CONFIRMAR AL FUSIONAR: normativa por estado. Hoy el código trae fijos los criterios de Jalisco (tabla ZONAS de motor.py). Cuando entre la carpeta normas/ con un JSON por estado y los parámetros "estado" y "tipo_fraccionamiento", ajustar el párrafo siguiente con la lista real de estados. -->
+Los criterios de zona (frente y superficie mínimos de lote) que trae el programa son los de Jalisco. La normativa por estado (Jalisco, Nayarit, Querétaro, Chihuahua y otros) vive en la carpeta `normas/`, un archivo por estado.
+
+## Qué entrega
+
+Resultado sobre el predio de muestra incluido (`ejemplos/predio_ejemplo.dxf`, un terreno inventado de 9.4 hectáreas): 393 lotes H4-U y 16 % de cesión.
+
+**Lotificación**
 
 ![Lotificación del predio de ejemplo](docs/lotificacion.jpg)
 
-![Red de baja tensión del predio de ejemplo](docs/baja_tension.jpg)
-
-![Drenaje sanitario del predio de ejemplo](docs/drenaje.jpg)
+**Rasantes y perfiles**
 
 ![Rasantes del predio de ejemplo](docs/rasantes.jpg)
 
-## Aviso
+**Drenaje sanitario**
 
-Esto es una herramienta de **anteproyecto**. Los resultados son un punto de partida y deben ser revisados, corregidos y firmados por los profesionales responsables antes de cualquier trámite u obra. En particular:
+![Drenaje sanitario del predio de ejemplo](docs/drenaje.jpg)
 
-- Los parámetros de cálculo (dotación, habitantes por vivienda, kVA por vivienda, intensidad de lluvia, CBR, tránsito) son valores por omisión y deben sustituirse con las factibilidades del organismo operador y de CFE, y con el estudio de mecánica de suelos.
-- La capacidad de conducción de los cables de baja tensión (120, 155 y 250 A) es un valor de referencia para aluminio a 75 °C; debe confirmarse con la NOM-001-SEDE y los factores de agrupamiento y temperatura.
-- Las terracerías pueden resultar altas en predios con ladera, porque la traza usa calles rectas.
-- Las terracerías se calculan a subrasante, con despalme, abundamiento y compactación como supuestos editables; el pavimento se dimensiona por tipo de calle con AASHTO 93. El coeficiente estructural del empedrado (0.12) y el del adoquín no tienen fuente: deben confirmarse con mecánica de suelos.
-- La demanda eléctrica admite una tabla de factor de coincidencia, que viene en 1.00 (sin reducción) hasta que se capture la de la factibilidad de CFE.
-- No genera perfiles de drenaje ni detalles constructivos.
+**Baja tensión**
 
-## Instalación
+![Red de baja tensión del predio de ejemplo](docs/baja_tension.jpg)
 
-Requiere Python 3.10 o posterior.
+## Inicio rápido con el ejemplo
 
-```bash
+Necesitas Python 3.10 o posterior. Si nunca lo has instalado, sigue primero la [Guía de uso](docs/guia_de_uso.md#1-instalar), que lo explica desde cero para Windows.
+
+1. Descarga el proyecto y descomprímelo.
+2. Abre una terminal dentro de la carpeta del proyecto.
+3. Instala lo necesario (una sola vez):
+
+```
 pip install -r requirements.txt
 ```
 
-## Qué debe traer el DXF
+4. Corre el ejemplo:
 
-- **Polígono del predio**: una polilínea cerrada. Se reconoce por el nombre de la capa (POLIGONO, LINDERO, LIMITE, PREDIO, TERRENO) o, si no hay, se toma la polilínea cerrada más grande.
-- **Curvas de nivel**: polilíneas con elevación, o puntos con cota.
-- **Polígono sin capa propia**: si no hay capa de polígono, se toma la polilínea cerrada sin elevación más grande; una polilínea cerrada con elevación se considera curva de nivel y nunca se usa como predio. Al correr, el programa avisa qué capa eligió y cuántas entidades omitió.
-- **Salidas** (marcarlas antes de iniciar el proyecto): un punto, círculo, bloque o texto sobre el lindero, en una capa cuyo nombre contenga SALIDA, ACCESO o ENTRADA. El número distingue cada una y puede ir en el nombre de la capa (`SALIDA 1`, `SALIDA 2`), en el nombre del bloque o en un texto junto a la marca (`SALIDA 2`).
-  - `SALIDA 1` es el ingreso principal: de ahí parte el eje vial único. Una sola marca sin número se toma como SALIDA 1.
-  - `SALIDA 2` se registra en el resumen (`salidas`) y en el estado, se dibuja en el DXF (capa SALIDAS) y en el PNG, y genera una observación con su distancia a la vialidad más cercana. El programa no la liga sola a la red vial: el tramo de liga lo define el proyectista.
-  - Sin marcas, el ingreso se toma del parámetro `acceso` o del punto medio del lado más largo.
-- **Cauces y restricciones** (opcional): capas que contengan ARROYO, CAUCE, RESTRIC, SERVID o FEDERAL. Se respeta una franja de 10 m.
-
-Unidades en metros. Un DWG hay que guardarlo antes como DXF.
-
-## Uso
-
-```bash
-# 1. Lotificación
-python motor.py ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_lotificacion.json --out salida/lot
-
-# 2. Planos (usa el archivo _estado.pkl que deja el paso 1)
-python planos.py salida/lot/EJEMPLO_estado.pkl --out salida/planos \
-    --dxf ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_planos.json
-
-# 3. Memorias de cálculo y cuadros de áreas
-python memorias.py salida/lot/EJEMPLO_estado.pkl --out salida/memorias \
-    --params ejemplos/parametros_planos.json
+<!-- CONFIRMAR AL FUSIONAR: comando único fraccionar.py. Confirmar el nombre del archivo de parámetros del ejemplo y la forma exacta de llamarlo. Si no entra, borrar este bloque y dejar solo los tres comandos de abajo. -->
+```
+python fraccionar.py ejemplos/parametros_ejemplo.json
 ```
 
-El paso 1 deja un archivo `_estado.pkl` que usan los pasos 2 y 3. Es un archivo pickle de Python: abre solo los que generaste tú, nunca uno que te manden, porque un pickle ajeno puede ejecutar código en tu equipo.
+Tarda de 5 a 7 minutos. Al terminar, abre la carpeta de salida: los planos están en `01_Planos_PDF`, las memorias en `03_Memorias_de_calculo` y los cuadros en `04_Cuadros_de_areas`. Empieza por el archivo RESUMEN.
 
-El paso 1 tarda unos tres minutos con el predio de ejemplo; el paso 2, cerca de un minuto.
+Para tu propio predio:
 
-## Parámetros principales
+<!-- CONFIRMAR AL FUSIONAR: opciones --revisar y --nuevo de fraccionar.py (nombres y forma de uso). -->
+```
+python fraccionar.py --revisar mi_predio.dxf
+python fraccionar.py --nuevo
+```
 
-**Lotificación** (`ejemplos/parametros_lotificacion.json`)
+El primero revisa tu DXF antes de trabajar. El segundo te hace las preguntas y arma el archivo de parámetros.
 
-| Parámetro | Significado |
+### Uso avanzado: los tres pasos por separado
+
+Los tres programas originales siguen funcionando. Sirven para repetir solo una parte (por ejemplo, volver a sacar planos con otro pavimento sin lotificar de nuevo).
+
+```
+python motor.py ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_lotificacion.json --out salida/lot
+```
+
+```
+python planos.py salida/lot/EJEMPLO_estado.pkl --out salida/planos --dxf ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_planos.json
+```
+
+```
+python memorias.py salida/lot/EJEMPLO_estado.pkl --out salida/memorias --params ejemplos/parametros_planos.json
+```
+
+El primer paso (lotificación) tarda de 3 a 5 minutos con el ejemplo. El segundo (planos), cerca de minuto y medio. El tercero (memorias), unos segundos.
+
+El primer paso deja un archivo `_estado.pkl` que usan los otros dos. **Abre solo los que generaste tú, nunca uno que te manden**: un archivo de ese tipo hecho por otra persona puede ejecutar instrucciones en tu equipo.
+
+## Guías
+
+| Guía | Para qué sirve |
 |---|---|
-| `proyecto` | Nombre del fraccionamiento |
-| `zona` | H1-U, H2-U, H3-U o H4-U (fija frente y superficie mínimos) |
-| `lote` | Frente y fondo del lote tipo, en metros |
-| `colectora`, `local` | Sección de la avenida y de las calles |
-| `comercial_pct` | Porcentaje de área comercial |
-| `ptar` | Reserva sitio para planta de tratamiento |
-| `lote_area_max_factor` | Tope de superficie de lote, en veces el lote tipo (2.25 por omisión; criterio de proyecto, no de reglamento). El lote que lo rebasa se parte si su frente da para dos lotes |
-| `lote_excedente_a_cesion` | Si el lote de más no se puede partir, su fondo excedente pasa a la cesión colindante y la misma superficie sale de un parque como lote con frente a calle (verdadero por omisión) |
-| `lote_fondo_max` | Fondo a partir del cual un lote se reporta como observación (30 m por omisión) |
-| `cesion_min_poligono` | Superficie mínima de un polígono de cesión (60 m² por omisión); los menores se integran al lote o comercio vecino y la cesión se repone para conservar el porcentaje |
+| [Guía de uso](docs/guia_de_uso.md) | Instalar, preparar el DXF en AutoCAD, llenar los parámetros y correr el programa, paso a paso |
+| [Cómo leer los resultados](docs/como_leer_los_resultados.md) | Qué es cada plano, memoria y hoja de Excel; qué significan CUMPLE y REVISAR; qué supuestos debes sustituir |
+| [Problemas frecuentes](docs/problemas_frecuentes.md) | Qué hacer cuando algo falla y qué mandar al pedir ayuda |
+| [Reglas de diseño](docs/reglas_de_diseno.md) | Qué reglas aplica el programa, cuáles vienen de norma y cuáles son criterio ajustable |
 
-El resto de valores por omisión está en el diccionario `DEF` al inicio de `motor.py`.
+También hay una plantilla para AutoCAD con las capas ya creadas: [`ejemplos/plantilla_predio.dxf`](ejemplos/plantilla_predio.dxf).
 
-**Planos y memorias** (`ejemplos/parametros_planos.json`)
-
-| Parámetro | Significado |
-|---|---|
-| `nombre_avenida`, `nombres` | Nombres de la avenida y de las calles |
-| `pavimento` | empedrado, adoquin, asfalto, concreto o hibrido |
-| `geocelda` | Capa donde se coloca la geocelda, si lleva |
-
-El resto está en `DEF` al inicio de `planos.py` (dotación, Manning, diámetros, transformadores, caída de tensión, lluvia, tránsito, CBR).
-
-## Reglas que aplica
-
-- Cesión para destinos del 16 % del área bruta; todo lo verde cuenta como cesión.
-- Frente y superficie mínimos por zona, según el Reglamento Estatal de Zonificación de Jalisco.
-- Un solo eje vial en el ingreso, calles cerradas con retorno de remate recto; el retorno deja 9 m de radio de arroyo.
-- Franja de 10 m junto a cauces y cuerpos de agua.
-- Casa club colindando con área de cesión.
-- Infraestructura limitada al 0.5 % del área.
-- Todas las redes (agua, drenaje, media y baja tensión, alumbrado) corren solo por vialidad o área de cesión, nunca sobre lotes.
-- Rasantes sin cambios de sentido dentro de un tramo, con curvas verticales en los quiebres; la avenida usa curvas más largas que las calles locales (K de 4 en cresta y 9 en columpio contra 3 y 6; valores de referencia por confirmar con la norma aplicable).
-- Los cadenamientos a cada 20 m aparecen solo en el plano de rasantes.
-
-## Archivos
+## Archivos del proyecto
 
 | Archivo | Contenido |
 |---|---|
@@ -118,8 +127,13 @@ El resto está en `DEF` al inicio de `planos.py` (dotación, Manning, diámetros
 | `trazo_organico.py` | Lectura del DXF y funciones de trazo que usa `motor.py` |
 | `planos.py` | Planos de urbanización y libro de cálculo en Excel |
 | `memorias.py` | Memorias en Word y cuadros de áreas en Excel |
+| `revisar_laminas.py` | Comprueba que en los planos ningún cuadro, nota o pie se encime |
+| `ejemplos/` | Predio de muestra, sus parámetros y la plantilla de capas |
+| `docs/` | Guías e imágenes |
 
 ## Pruebas
+
+Para quien modifica el programa:
 
 ```bash
 pip install pytest
@@ -128,6 +142,8 @@ python -m pytest -m slow    # regresión completa: lotificación del ejemplo y r
 ```
 
 `python revisar_laminas.py` recibe los mismos argumentos que `planos.py` y avisa si algún cuadro o el pie de plano se enciman.
+
+Para proponer cambios, lee [CONTRIBUTING.md](CONTRIBUTING.md). El historial está en [CHANGELOG.md](CHANGELOG.md).
 
 ## Licencia
 

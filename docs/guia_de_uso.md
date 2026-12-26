@@ -2,6 +2,16 @@
 
 Esta guía te lleva desde cero hasta tener los planos abiertos. No necesitas saber programar.
 
+El camino completo son tres comandos:
+
+```
+python fraccionar.py --nuevo mi_predio.dxf
+python fraccionar.py --revisar mi_predio.dxf
+python fraccionar.py mi_predio.dxf MiProyecto.toml --zip
+```
+
+El primero te hace las preguntas y escribe el archivo de parámetros. El segundo revisa tu dibujo en segundos. El tercero calcula todo y deja el paquete de entrega.
+
 Contenido:
 
 1. [Instalar](#1-instalar)
@@ -21,11 +31,13 @@ Se hace una sola vez.
 
 ### Windows
 
-**Paso 1. Instala Python.**
+**Paso 1. Instala Python 3.11 o posterior.**
 
-1. Entra a [python.org/downloads](https://www.python.org/downloads/) y descarga el instalador para Windows (versión 3.10 o posterior).
+1. Entra a [python.org/downloads](https://www.python.org/downloads/) y descarga el instalador para Windows. La versión que ofrece la página sirve.
 2. Ábrelo. **Antes de dar clic en "Install Now", marca la casilla "Add python.exe to PATH"** (abajo de la ventana). Sin esa casilla, Windows no encuentra el programa.
 3. Da clic en "Install Now" y espera a que termine.
+
+¿Por qué 3.11? El archivo de parámetros con explicaciones (`.toml`) solo se puede leer con Python 3.11 o posterior. Con Python 3.10 el programa funciona, pero solo con los archivos `.json` anteriores (ver [sección 6](#6-correr-el-programa-con-tu-predio)).
 
 **Paso 2. Descarga la herramienta.**
 
@@ -36,7 +48,7 @@ Se hace una sola vez.
 
 La terminal es una ventana donde se escriben comandos. Para abrirla en la carpeta correcta:
 
-1. Abre la carpeta en el Explorador de archivos. Debes ver archivos como `motor.py` y `README.md`.
+1. Abre la carpeta en el Explorador de archivos. Debes ver archivos como `fraccionar.py` y `README.md`.
 2. Da clic en la barra de direcciones (donde dice la ruta de la carpeta), escribe `cmd` y presiona Enter.
 
 Se abre una ventana negra. Ahí vas a pegar los comandos de esta guía (clic derecho pega).
@@ -67,7 +79,7 @@ python3 --version
 pip3 install -r requirements.txt
 ```
 
-En el resto de la guía, donde dice `python` escribe `python3`.
+En el resto de la guía, donde dice `python` escribe `python3`. Los mensajes del propio programa también dicen `python3`: en Windows escribe `python`.
 
 ---
 
@@ -75,72 +87,53 @@ En el resto de la guía, donde dice `python` escribe `python3`.
 
 Antes de usar tu predio, corre el ejemplo incluido. Así compruebas que todo quedó instalado y ves cómo son los resultados.
 
-<!-- CONFIRMAR AL FUSIONAR: comando único fraccionar.py. Confirmar el nombre del archivo de parámetros del ejemplo, la forma de llamarlo, el nombre de la carpeta de salida y del archivo RESUMEN. Si no entra, dejar solo la sección "Los tres pasos por separado". -->
-### Con un solo comando
-
 ```
-python fraccionar.py ejemplos/parametros_ejemplo.json
+python fraccionar.py ejemplos/predio_ejemplo.dxf ejemplos/parametros.toml --zip
 ```
 
-El programa corre la lotificación, los planos y las memorias, uno tras otro. Deja todo ordenado en cuatro carpetas y un RESUMEN (ver [Abrir los resultados](#7-abrir-los-resultados)).
+Qué significa cada parte:
 
-### Los tres pasos por separado
+- `ejemplos/predio_ejemplo.dxf` es el dibujo del predio. El orden de los dos archivos no importa.
+- `ejemplos/parametros.toml` es el archivo de parámetros.
+- `--zip` es opcional: además de las carpetas, deja todo en un solo archivo `.zip` para enviar.
 
-Sirve igual, y permite repetir solo una parte. Pega los comandos uno por uno y espera a que cada uno termine.
+El programa corre cuatro etapas, una tras otra: lotificación, planos, memorias y paquete. En cada una muestra el porcentaje de avance, el tiempo transcurrido y el que falta.
 
-**Paso 1. Lotificación** (de 3 a 5 minutos):
+**Cuánto tarda.** Con el ejemplo (9.4 hectáreas), la lotificación tarda de 3.5 a 9 minutos, según la computadora. Los planos, de 15 a 45 segundos. Las memorias, unos segundos.
 
-```
-python motor.py ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_lotificacion.json --out salida/lot
-```
-
-**Paso 2. Planos** (cerca de minuto y medio):
-
-```
-python planos.py salida/lot/EJEMPLO_estado.pkl --out salida/planos --dxf ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_planos.json
-```
-
-**Paso 3. Memorias y cuadros** (unos segundos):
-
-```
-python memorias.py salida/lot/EJEMPLO_estado.pkl --out salida/memorias --params ejemplos/parametros_planos.json
-```
-
-Cómo leer cada comando:
-
-- Lo primero después del nombre del programa es el archivo de entrada. En el paso 1 es tu DXF. En los pasos 2 y 3 es el archivo `_estado.pkl` que dejó el paso 1.
-- `--params` indica el archivo de parámetros.
-- `--out` indica la carpeta donde se guardan los resultados. Si no existe, se crea.
-- `--dxf` (solo en el paso 2) es tu dibujo original. Se pone de fondo, en tono tenue, en cada plano.
-
-Mientras trabaja, el programa escribe renglones de avance. Es normal que el paso 1 se quede varios minutos sin escribir nada: está probando trazas.
-
-Sobre el archivo `_estado.pkl`: guarda la lotificación para que los pasos 2 y 3 no tengan que repetirla. **Usa solo los que generaste tú.** No abras uno que te manden: un archivo de ese tipo hecho por otra persona puede ejecutar instrucciones en tu equipo.
+Al terminar, abre la carpeta `salida/EJEMPLO` y da doble clic a `RESUMEN.html`. Debe decir **393 lotes** y **cesión de 16.00 %**.
 
 ---
 
 ## 3. Preguntas que conviene contestar antes de empezar
 
-Ten estas respuestas a la mano. Son las decisiones que el programa necesita de ti.
+Ten estas respuestas a la mano. Son las que te hace el asistente (`--nuevo`) y las decisiones que el programa necesita de ti.
 
-| Pregunta | Para qué se usa | Dónde se captura |
+| Pregunta | Para qué se usa | Dónde queda |
 |---|---|---|
-| ¿Cómo se llama el fraccionamiento? | Rótulo de los planos y nombre de los archivos | `proyecto` |
-| ¿En qué estado y municipio está? | Norma que aplica | `estado` <!-- CONFIRMAR AL FUSIONAR: parámetro "estado" --> |
-| ¿Qué tipo de fraccionamiento es? | Cesión y lote mínimos según la norma del estado | `tipo_fraccionamiento` <!-- CONFIRMAR AL FUSIONAR: parámetro "tipo_fraccionamiento" y sus valores --> |
-| ¿Qué zona o densidad tiene el predio? | Frente y superficie mínimos del lote | `zona` |
-| ¿De qué medida quieres el lote tipo? | Frente y fondo del lote | `lote` |
-| ¿Por dónde entra la avenida? ¿Hay segunda salida? | Punto de ingreso | Se marca en el DXF: capas `SALIDA 1` y `SALIDA 2` |
-| ¿Cruza un arroyo o hay un cuerpo de agua? | Franja que se respeta | Se dibuja en el DXF: capa `CAUCE` |
-| ¿Cruza una vialidad existente o una afectación? | Se respeta su sección | Se dibuja en el DXF: capa `AFECTACION` |
-| ¿Quieres área comercial? ¿Qué porcentaje? | Lotes comerciales | `comercial_pct` |
-| ¿Lleva planta de tratamiento? | Reserva el sitio | `ptar` |
-| ¿Qué pavimento? | Estructura y plano de pavimentos | `pavimento` |
-| ¿Lleva geocelda? ¿En base o en subbase? | Estructura de pavimento | `geocelda` |
-| ¿Cómo se van a llamar las calles? | Nombres en planos y memorias. Puede ser un tema: árboles, ríos, aves | `nombre_avenida` y `nombres` |
-| ¿Tienes ya las factibilidades y la mecánica de suelos? | Sustituir los supuestos de cálculo | Parámetros de cálculo (sección 8) |
+| ¿Cómo se llama el fraccionamiento? | Rótulo de los planos y nombre de los archivos | `[proyecto] nombre` |
+| ¿En qué estado está? | Norma que se aplica | `[normativa] estado` |
+| En Jalisco: ¿qué zona tiene el predio (H1-U a H4-U)? | Frente y superficie mínimos del lote | `[normativa] zona` |
+| En otro estado: ¿qué tipo de fraccionamiento es según su ley? | Lote mínimo y cesión de ese estado | `[normativa] tipo_fraccionamiento` |
+| ¿De qué medida quieres el lote tipo? | Frente y fondo del lote | `[lote]` |
+| ¿Sirven las secciones de calle por omisión (avenida de 13 m, calles de 10 m)? | Arroyo y banquetas | `[vialidades.avenida]` y `[vialidades.calle]` |
+| ¿Quieres área comercial? ¿Qué porcentaje? | Lotes comerciales | `[areas] comercial_pct` |
+| ¿Lleva planta de tratamiento? | Reserva el sitio | `[areas] planta_tratamiento` |
+| ¿Con qué tema se nombran las calles? | Nombres en planos y memorias | `[calles] tema` |
+| ¿Qué pavimento? | Estructura y plano de pavimentos | `[pavimento] tipo` |
+| ¿Lleva geocelda? ¿En base o en subbase? | Estructura de pavimento | `[geocelda]` |
 
-Si todavía no tienes factibilidades ni mecánica de suelos, puedes correr con los valores por omisión. Las memorias dicen cuáles datos son supuestos.
+Y estas se contestan en el dibujo, no en el asistente:
+
+| Pregunta | Cómo se indica en el DXF |
+|---|---|
+| ¿Por dónde entra la avenida? ¿Hay segunda salida? | Capas `SALIDA 1` y `SALIDA 2` |
+| ¿Cruza un arroyo o hay un cuerpo de agua? | Capa `CAUCE` |
+| ¿Cruza una vialidad existente o una afectación? | Capa `AFECTACION` |
+
+Temas disponibles para los nombres de calles: egipcio, griego, celta, romano, prehispánico, árboles, flores, aves, volcanes y ríos. También puedes escribir tus propios nombres.
+
+Si todavía no tienes factibilidades ni mecánica de suelos, puedes correr con los valores por omisión. El RESUMEN y las memorias dicen cuáles datos son supuestos.
 
 ---
 
@@ -179,7 +172,7 @@ Lo que el programa **no lee**: textos (salvo los que marcan una salida), sombrea
 - Debe ser **una polilínea cerrada**. Selecciónala y revisa en la paleta de Propiedades (Ctrl+1) que diga **Cerrado: Sí**. Si dice No, cámbialo ahí mismo.
 - Si el lindero está hecho de líneas sueltas, únelas con el comando `PEDIT` (opción "Unir") o `JOIN`, y luego ciérralo.
 - Su **elevación debe ser 0**. Una polilínea cerrada con elevación se toma como curva de nivel, nunca como predio.
-- Ponlo en la capa `POLIGONO`. Si no hay ninguna capa de lindero, el programa toma la polilínea cerrada sin elevación más grande y te avisa cuál eligió. Es mejor no dejarlo a la suerte.
+- Ponlo en la capa `POLIGONO`. Si no hay ninguna capa de lindero, el programa toma la polilínea cerrada sin elevación más grande y te avisa cuál eligió. Es mejor no dejarlo a la suerte. Si tu capa se llama de otro modo y no la quieres cambiar, indícala en `[dxf] capa_poligono`.
 
 ### 4.4 Las curvas de nivel
 
@@ -187,7 +180,7 @@ Lo que el programa **no lee**: textos (salvo los que marcan una salida), sombrea
 - No necesitan una capa especial. Aun así, ponlas en `CURVAS` para tener orden.
 - Conviene que las curvas **rebasen el lindero** unos metros por todos lados. Así el terreno queda bien definido en las orillas.
 - También sirven los puntos con cota (el punto debe tener su Z; un texto con el número no basta).
-- **Cuidado con el dibujo de apoyo en 3D.** Cualquier línea o polilínea con elevación se toma como topografía. Si pegas construcciones o instalaciones dibujadas con Z, aplánalas (comando `FLATTEN`) o indica cuál es la capa de curvas con el parámetro `capa_curvas`.
+- **Cuidado con el dibujo de apoyo en 3D.** Cualquier línea o polilínea con elevación se toma como topografía. Si pegas construcciones o instalaciones dibujadas con Z, aplánalas (comando `FLATTEN`) o indica cuál es la capa de curvas en la sección `[dxf]` del archivo de parámetros (`capa_curvas`).
 - Si el DXF no trae elevaciones, el programa no se detiene: traza como **terreno plano** y lo anota en las observaciones. Las rasantes, terracerías y redes de ese resultado no sirven.
 
 ### 4.5 Salidas, cauces y afectaciones
@@ -198,12 +191,13 @@ Lo que el programa **no lee**: textos (salvo los que marcan una salida), sombrea
 2. En cada una dibuja **un punto o un círculo** sobre el lindero, donde va la salida.
 
 - `SALIDA 1` es el **ingreso principal**. De ahí parte el eje vial único.
-- `SALIDA 2` se registra y se dibuja en los planos. El programa **no la liga sola** a la red vial: reporta a qué distancia quedó de la calle más cercana, y el tramo de liga lo defines tú.
+- `SALIDA 2` se registra y se dibuja en los planos. El programa **intenta ligarla** a la red con un tramo de calle local de hasta 90 m. Si la liga cuesta más de 6 lotes, descuadra la cesión o deja zonas sin servir, la descarta y explica por qué en las observaciones; en ese caso el tramo lo defines tú. Los límites son `salida_liga_max` y `salida_liga_lotes_max` (parámetros avanzados); con `salida_liga_max = 0` no la liga.
 - Una sola marca sin número se toma como SALIDA 1.
 - Si la marca quedó a más de 5 m del lindero, el programa la lleva al punto más cercano del lindero y lo anota.
 - Otras formas que también funcionan: poner las marcas en una capa `ACCESOS` y escribir junto a cada una (a menos de 25 m) un texto `SALIDA 1`, `SALIDA 2`; o usar bloques llamados `SALIDA 1`, `SALIDA 2`.
 - Si no marcas ninguna, el ingreso se toma del punto medio del lado más largo del predio.
-- El parámetro `acceso` (un par de coordenadas `[x, y]`), si lo capturas, manda sobre las marcas del dibujo.
+- Existe un parámetro avanzado, `acceso` (un par de coordenadas `[x, y]`), que manda sobre las marcas del dibujo. Úsalo solo si no puedes marcar la salida en el DXF.
+- Cuidado con los textos: cualquier texto del dibujo que diga "SALIDA 1" o "ACCESO 2" se toma como marca. Borra los que no lo sean.
 
 **Cauces y cuerpos de agua.** Dibújalos en la capa `CAUCE`.
 
@@ -216,7 +210,7 @@ Lo que el programa **no lee**: textos (salvo los que marcan una salida), sombrea
 ### 4.6 Unidades y guardado
 
 1. Escribe el comando `UNITS` (`UNIDADES`) y confirma que el dibujo está en **metros**.
-2. Mide un lado conocido con `DIST`. Si un lado de 150 m mide 150000, el dibujo está en milímetros: escálalo con `SCALE` (`ESCALA`), factor `0.001`, punto base `0,0`.
+2. Mide un lado conocido con `DIST`. Si un lado de 150 m mide 150000, el dibujo está en milímetros: escálalo con `SCALE` (`ESCALA`), factor `0.001`, punto base `0,0`. Si se te pasa, el programa lo detecta, no calcula y te dice el factor.
 3. Guarda: **Archivo > Guardar como**, tipo de archivo **AutoCAD 2010 DXF** (o posterior).
 
 ### 4.7 Lista de revisión antes de correr
@@ -228,117 +222,182 @@ Lo que el programa **no lee**: textos (salvo los que marcan una salida), sombrea
 - [ ] Los cauces están en la capa `CAUCE`.
 - [ ] El archivo está guardado como DXF.
 
-<!-- CONFIRMAR AL FUSIONAR: revisión previa del DXF con fraccionar.py --revisar (forma de uso y qué reporta). -->
-Para que el programa haga esta revisión por ti antes de trabajar:
+### 4.8 Deja que el programa lo revise
 
 ```
 python fraccionar.py --revisar mi_predio.dxf
 ```
 
-Al iniciar cualquier corrida, el programa escribe lo que entendió de tu DXF. Con el ejemplo se ve así:
+Tarda segundos y no calcula nada. Con el ejemplo contesta así:
 
 ```
-  poligono del predio: capa POLIGONO (reconocida por el nombre de la capa), 93764.00 m2; ...
-  salidas marcadas en el DXF: SALIDA 1 (155.00, -6.00); el ingreso principal es SALIDA 1.
-  topografia: 21 curvas de nivel y 0 puntos con cota.
-  terreno: ... | pendiente media ... % | P90 ... % | desnivel ... m
+Lo que se encontro:
+  [OK]    Poligono del predio: capa POLIGONO, 93,764.00 m2 (9.38 ha), de 359.0 x 304.0 m.
+  [OK]    Unidades: se toman como metros (el archivo declara metros).
+  [OK]    Topografia: 21 curvas de nivel, en capa CURVAS; elevaciones de 1537.00 a 1557.00 m (desnivel 20.00 m), a cada 1.00 m.
+  [OK]    Accesos: SALIDA 1 en (155.00, -6.00). El ingreso principal es SALIDA 1.
+  [OK]    Cauces y restricciones: ninguno (se buscan en capas ARROYO, CAUCE, RESTRIC, SERVID o FEDERAL).
+  [OK]    Tiempo estimado del calculo completo: de 4 a 8 minutos (la lotificacion es lo que mas tarda).
+
+RESULTADO: el DXF esta completo y listo para calcular.
 ```
 
-**Lee esos renglones.** Si la superficie no es la de tu predio, o dice 0 curvas, detén la corrida (Ctrl+C) y corrige el DXF.
+Cómo leerlo:
+
+- **[OK]**: lo encontró y lo va a usar. **Confirma que la superficie y el desnivel son los de tu predio.**
+- **[AVISO]**: se puede calcular, pero conviene verlo. Por ejemplo: no hay curvas (calculará como terreno plano), no hay accesos marcados, o hay más de una polilínea cerrada.
+- **[FALTA]**: no se puede calcular hasta corregirlo. Dice qué hacer en AutoCAD. Por ejemplo: el lindero está abierto (y cuántos metros faltan para cerrarlo), el dibujo está en milímetros, o el archivo es un DWG.
+
+Lo que revisa es lo mismo que usa el cálculo: si aquí sale bien, el cálculo va a leer lo mismo.
 
 ---
 
 ## 5. Llenar los parámetros
 
-Los parámetros van en archivos de texto con extensión `.json`. Se abren y editan con el Bloc de notas.
+Todos los parámetros van en **un solo archivo** de texto, con extensión `.toml`. Se abre y se edita con el Bloc de notas.
 
-<!-- CONFIRMAR AL FUSIONAR: con fraccionar.py habrá un solo archivo de parámetros y un asistente (--nuevo) que lo arma con preguntas. Confirmar si el archivo único lleva todos los parámetros en un mismo nivel o en secciones. -->
-La forma más sencilla es dejar que el asistente te pregunte y arme el archivo:
+### 5.1 Con el asistente (recomendado)
 
 ```
-python fraccionar.py --nuevo
+python fraccionar.py --nuevo mi_predio.dxf
 ```
 
-Si prefieres hacerlo a mano, copia los archivos del ejemplo y cámbiales los valores:
+El asistente hace 11 preguntas y escribe el archivo. Si le das el DXF, primero lo revisa y te muestra los accesos que encontró.
 
-- `ejemplos/parametros_lotificacion.json`: lo que decide la lotificación (lo usa `motor.py`).
-- `ejemplos/parametros_planos.json`: lo que decide planos y memorias (lo usan `planos.py` y `memorias.py`).
+- Presionar **Enter** acepta el valor que aparece entre corchetes.
+- Si una respuesta no sirve, repite la pregunta y dice por qué.
+- Si eliges **Jalisco**, pregunta la zona (H1-U a H4-U). Si eliges **otro estado**, en lugar de la zona pregunta el tipo de fraccionamiento que define la ley de ese estado, y no deja capturar un lote menor al mínimo de ese tipo.
+- Al final propone el nombre del archivo (el del fraccionamiento, con `.toml`).
 
-Así se ve el de lotificación del ejemplo:
+Todo lo que no pregunta (dotación, lluvia, kVA, CBR) queda dentro del archivo con su valor por omisión y su explicación, para que lo cambies cuando tengas las factibilidades.
 
-```json
-{"proyecto": "EJEMPLO", "zona": "H4-U", "modo": "auto", "lote": {"frente": 6.0, "fondo": 20.0},
- "colectora": {"jerarquia": "subcolectora", "arroyo": 10.6, "banqueta": 1.2, "lados_banqueta": 2},
- "local": {"jerarquia": "local", "arroyo": 7.6, "banqueta": 1.2, "lados_banqueta": 2},
- "comercial_pct": 4.0, "manzana_min_lotes": 6, "variantes_organico": 3, "ptar": true}
+### 5.2 A mano
+
+Copia `ejemplos/parametros.toml` con otro nombre y cámbiale los valores. Cada valor trae arriba, en un renglón que empieza con `#`, su explicación, su rango y su valor por omisión. Así se ve:
+
+```toml
+[normativa]
+# Estado de la Republica cuyos criterios se aplican. Por omision: "Jalisco"
+estado = "Jalisco"
+# Zona habitacional. Por omision: "H4-U"
+zona = "H4-U"
+
+[lote]
+# Frente del lote tipo, en metros. De 3 a 100. Por omision: 6.0
+frente = 6.0
+# Fondo del lote tipo, en metros. De 6 a 200. Por omision: 15.0
+fondo = 20.0
 ```
 
-Y el de planos:
+Reglas para llenarlo:
 
-```json
-{"nombre_avenida": "AV. PRINCIPAL", "nombres": ["CALLE 1", "CALLE 2", "CALLE 3"],
- "pavimento": "empedrado", "geocelda": "base"}
-```
-
-Reglas para no romper el archivo:
-
-- Los nombres de parámetro y los textos van entre **comillas dobles**: `"zona": "H4-U"`.
+- Cambia solo lo que está **a la derecha del signo =**.
+- Los textos van entre **comillas dobles**: `zona = "H4-U"`.
 - Los números van sin comillas y con **punto decimal**: `6.0`, no `6,0`.
 - Sí y no se escriben `true` y `false`, en minúsculas y sin comillas.
-- Cada dato se separa del siguiente con una coma. **Después del último no va coma.**
-- Solo escribe los parámetros que quieras cambiar. Los que no pongas toman su valor por omisión.
+- Lo que empieza con `#` es comentario: el programa no lo lee.
+- Los títulos entre corchetes (`[lote]`, `[areas]`) son secciones. No los cambies ni muevas un dato de una sección a otra.
 
-Los parámetros que casi siempre se cambian:
+**Si te equivocas, el programa te lo dice antes de calcular.** Revisa el archivo completo y lista todos los problemas juntos: un nombre mal escrito (y sugiere el correcto), un texto donde va un número, un valor fuera de rango, un lote menor al mínimo. Por ejemplo:
 
-| Parámetro | Qué es | Ejemplo |
-|---|---|---|
-| `proyecto` | Nombre del fraccionamiento | `"LOMAS DEL VALLE"` |
-| `zona` | Zona habitacional: `H1-U`, `H2-U`, `H3-U` o `H4-U` | `"H4-U"` |
-| `lote` | Frente y fondo del lote tipo, en metros | `{"frente": 6.0, "fondo": 20.0}` |
-| `comercial_pct` | Porcentaje del predio para comercio | `4.0` |
-| `ptar` | Reserva sitio para planta de tratamiento | `true` |
-| `pavimento` | `empedrado`, `adoquin`, `asfalto`, `concreto` o `hibrido` | `"empedrado"` |
-| `geocelda` | `base`, `subbase` o `null` (sin geocelda) | `"base"` |
-| `nombre_avenida` | Nombre de la avenida de ingreso | `"AV. DE LOS ENCINOS"` |
-| `nombres` | Nombres de las calles, en orden | `["ROBLE", "FRESNO", "SABINO"]` |
+```
+ERROR: Los parametros tienen 2 datos por corregir. No se calculo nada.
+  1. [normativa] en MiProyecto.toml: no existe el parametro "zonna". Quiso decir "zona"? Corrijalo y vuelva a correr.
+  2. [lote] en MiProyecto.toml: "frente" vale "seis", pero debe ser un numero (sin comillas).
+```
 
-La lista completa está en la [sección 8](#8-todos-los-parámetros).
+### 5.3 Estado y tipo de fraccionamiento
+
+Se eligen en la sección `[normativa]`:
+
+```toml
+[normativa]
+estado = "Nayarit"
+tipo_fraccionamiento = "interes_social"
+```
+
+Hay ocho estados: Jalisco, Aguascalientes, Chihuahua, Guanajuato, Michoacán, Nayarit, Nuevo León y Querétaro. Los tipos de cada uno, qué datos trae su ley y cuáles faltan están en [Normativa por estado](normativa_por_estado.md). **Léela antes de trabajar fuera de Jalisco.**
+
+Un punto que conviene saber: lo que está escrito en tu archivo **manda sobre la norma**. El asistente deja escritos `cesion_pct = 16.0` y las secciones de calle por omisión. Para que el programa tome la cesión que resulta de la ley del estado, borra el renglón `cesion_pct` o ponle `#` al inicio.
 
 ---
 
 ## 6. Correr el programa con tu predio
 
-Pon tu DXF y tus archivos de parámetros en una carpeta, por ejemplo `mi_predio` dentro de la carpeta del proyecto.
+Pon tu DXF y tu archivo de parámetros en la carpeta del proyecto (o en una subcarpeta).
 
-<!-- CONFIRMAR AL FUSIONAR: comando único fraccionar.py con el archivo de parámetros del usuario. -->
-Con un solo comando:
-
-```
-python fraccionar.py mi_predio/parametros.json
-```
-
-O por pasos. En los pasos 2 y 3, el nombre del archivo `_estado.pkl` empieza con el nombre que pusiste en `proyecto` (los espacios se cambian por guiones bajos: `LOMAS DEL VALLE` da `LOMAS_DEL_VALLE_estado.pkl`).
+**Paso 1. Revisa el DXF.** Tarda segundos y no calcula nada:
 
 ```
-python motor.py mi_predio/levantamiento.dxf --params mi_predio/lotificacion.json --out mi_predio/lot
+python fraccionar.py --revisar mi_predio.dxf
 ```
 
-```
-python planos.py mi_predio/lot/LOMAS_DEL_VALLE_estado.pkl --out mi_predio/planos --dxf mi_predio/levantamiento.dxf --params mi_predio/planos.json
-```
+**Paso 2. Corre todo:**
 
 ```
-python memorias.py mi_predio/lot/LOMAS_DEL_VALLE_estado.pkl --out mi_predio/memorias --params mi_predio/planos.json
+python fraccionar.py mi_predio.dxf MiProyecto.toml --zip
 ```
 
-Evita espacios y acentos en los nombres de carpetas y archivos. Si los hay, encierra la ruta entre comillas: `"mi predio/levantamiento.dxf"`.
+Los resultados quedan en `salida/NOMBRE_DEL_PROYECTO`. Evita espacios y acentos en los nombres de carpetas y archivos. Si los hay, encierra la ruta entre comillas: `"mi predio/levantamiento.dxf"`.
 
-**Cuándo repetir cada paso**
+Para detener una corrida: Ctrl+C.
 
-| Si cambiaste... | Repite |
+### Opciones
+
+| Opción | Qué hace |
 |---|---|
-| El DXF, la zona, el lote, las secciones de calle, la cesión, el comercio | Los tres pasos |
-| El pavimento, la geocelda, los nombres de calle, la dotación, los datos eléctricos, la lluvia, el CBR | Solo planos y memorias |
+| `--nuevo [predio.dxf]` | Asistente: pregunta y escribe el archivo de parámetros |
+| `--revisar predio.dxf [parametros.toml]` | Revisa el DXF (y los parámetros, si se dan) sin calcular |
+| `--salida CARPETA` | Cambia la carpeta de resultados |
+| `--desde planos` | Retoma desde esa etapa sin repetir las anteriores. Etapas: `lotificacion`, `planos`, `memorias`, `paquete` |
+| `--zip` | Además deja `NOMBRE_entrega_completa.zip` |
+| `--silencioso` | No muestra el avance; solo errores y un renglón final |
+| `--parametros-avanzados` | Lista todos los parámetros internos con su valor por omisión |
+| `--help` | Muestra la ayuda |
+
+### Cambiar algo sin repetir la lotificación
+
+La lotificación es lo que más tarda. Si solo cambiaste algo de planos o de cálculo, retoma desde planos:
+
+```
+python fraccionar.py mi_predio.dxf MiProyecto.toml --desde planos
+```
+
+| Si cambiaste... | Corre |
+|---|---|
+| El DXF, el estado, la zona, el lote, las secciones de calle, la cesión, el comercio, el trazo | Todo (sin `--desde`) |
+| Nombres de calles, dotación, datos eléctricos, lluvia, CBR, tránsito | `--desde planos` |
+| El tipo de pavimento o la geocelda | Todo, si quieres que las terracerías se midan con la nueva caja de pavimento; `--desde planos` actualiza la estructura y los planos |
+
+Si retomas con `--desde planos` y desde la última lotificación cambió el DXF, los parámetros de lotificación o el programa, el programa te avisa que los planos están usando la lotificación anterior.
+
+### Con Python 3.10: los archivos JSON anteriores
+
+Si no puedes instalar Python 3.11, usa los archivos `.json` del ejemplo como base:
+
+```
+python fraccionar.py mi_predio.dxf lotificacion.json --params-planos planos.json
+```
+
+Los `.json` no admiten comentarios y usan los nombres internos de los parámetros (sección 8.2).
+
+### Uso avanzado: los tres programas por separado
+
+`fraccionar.py` llama por dentro a tres programas, que también se pueden correr solos con archivos `.json`:
+
+```
+python motor.py ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_lotificacion.json --out salida/lot
+```
+
+```
+python planos.py salida/lot/EJEMPLO_estado.pkl --out salida/planos --dxf ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_planos.json
+```
+
+```
+python memorias.py salida/lot/EJEMPLO_estado.pkl --out salida/memorias --params ejemplos/parametros_planos.json
+```
+
+El primero deja un archivo `_estado.pkl` que usan los otros dos. **Usa solo los que generaste tú.** No abras uno que te manden: un archivo de ese tipo hecho por otra persona puede ejecutar instrucciones en tu equipo. Con `fraccionar.py` no tienes que tocar ese archivo.
 
 Si algo falla, ve a [Problemas frecuentes](problemas_frecuentes.md).
 
@@ -346,32 +405,26 @@ Si algo falla, ve a [Problemas frecuentes](problemas_frecuentes.md).
 
 ## 7. Abrir los resultados
 
-<!-- CONFIRMAR AL FUSIONAR: estructura de salida de fraccionar.py (01_Planos_PDF, 02_Planos_DXF, 03_Memorias_de_calculo, 04_Cuadros_de_areas, RESUMEN), formato del RESUMEN y PDF único del juego de planos. -->
-Con el comando único, la carpeta de salida queda así:
+La carpeta `salida/NOMBRE_DEL_PROYECTO` queda así:
 
 | Carpeta o archivo | Contenido | Con qué se abre |
 |---|---|---|
-| `RESUMEN` | Superficies, número de lotes y observaciones. **Empieza por aquí** | — |
-| `01_Planos_PDF` | Los 11 planos y un PDF único con el juego completo | Lector de PDF |
-| `02_Planos_DXF` | Los mismos planos para editar | AutoCAD |
+| `RESUMEN.html` | Números clave, imagen de la lotificación, puntos por revisar, observaciones, avisos y supuestos. **Empieza por aquí** | Doble clic (navegador) |
+| `RESUMEN.txt` | Lo mismo, en texto | Bloc de notas |
+| `01_Planos_PDF` | Los 11 planos en PDF, el juego completo en un solo PDF (`NOMBRE_planos.pdf`) y tres imágenes rápidas | Lector de PDF |
+| `02_Planos_DXF` | Los 11 planos y el DXF de la lotificación, para editar | AutoCAD |
 | `03_Memorias_de_calculo` | 5 memorias en Word y el libro de cálculo en Excel | Word y Excel |
-| `04_Cuadros_de_areas` | Cuadros de áreas en Excel | Excel |
-
-Con los tres pasos por separado, cada paso deja sus archivos en la carpeta que indicaste con `--out`. Todos empiezan con el nombre del proyecto:
-
-| Paso | Archivos |
-|---|---|
-| 1. `motor.py` | `_lotificacion.dxf`, `_lotificacion.png`, `_cos.png`, `_rasantes.png`, `_cuadros.xlsx`, `_resumen.json`, `_estado.pkl` |
-| 2. `planos.py` | 11 planos, cada uno en `.dxf`, `.pdf` y `.png`, y `_memoria_calculo.xlsx` |
-| 3. `memorias.py` | 5 memorias `.docx` y `_cuadros_de_areas.xlsx` |
+| `04_Cuadros_de_areas` | Dos libros de Excel con los cuadros | Excel |
+| `05_Programas` | Copia de los programas y del archivo de parámetros con que se calculó | — |
+| `NOMBRE_entrega_completa.zip` | Todo lo anterior en un archivo (solo con `--zip`) | — |
+| `_trabajo` | Archivos internos del programa y la bitácora (`bitacora.log`). No se entrega | — |
 
 Orden sugerido para revisar:
 
-1. La imagen `_lotificacion.png`: ¿la traza tiene sentido?
-2. Las **observaciones** (hoja OBSERVACIONES de `_cuadros.xlsx`): lo que el programa encontró y no pudo resolver solo.
-3. El cuadro de superficies (hoja RESUMEN): ¿cumple cesión, vendible y vialidad?
-4. Los planos en PDF.
-5. Las memorias: lee siempre la sección final, **"Supuestos y pendientes que deben confirmarse"**.
+1. `RESUMEN.html`: ¿el número de lotes y los porcentajes son razonables? ¿Hay puntos por revisar?
+2. Las **observaciones de la lotificación**, en el mismo RESUMEN: lo que el programa encontró y no resolvió solo.
+3. Los planos: abre `NOMBRE_planos.pdf`, que trae el juego completo con su índice.
+4. Las memorias: lee siempre la sección final, **"Supuestos y pendientes que deben confirmarse"**.
 
 El detalle de cada archivo está en [Cómo leer los resultados](como_leer_los_resultados.md).
 
@@ -381,21 +434,29 @@ El detalle de cada archivo está en [Cómo leer los resultados](como_leer_los_re
 
 "Por omisión" es el valor que usa el programa si no escribes el parámetro.
 
-### 8.1 Lotificación (archivo de `motor.py`)
+### 8.1 Las secciones del archivo `.toml`
 
-**Datos generales**
+El archivo trae la explicación de cada dato. Esta tabla es el mapa. Entre paréntesis, el valor por omisión.
 
-| Parámetro | Por omisión | Qué es y cuándo cambiarlo |
+| Sección | Datos | Cuándo cambiarlos |
 |---|---|---|
-| `proyecto` | `"PREDIO"` | Nombre del fraccionamiento. Sale en rótulos y en el nombre de los archivos. Cámbialo siempre |
-| `estado` | por confirmar <!-- CONFIRMAR AL FUSIONAR: valor por omisión --> | Estado de la República. Decide qué archivo de `normas/` se usa |
-| `tipo_fraccionamiento` | por confirmar <!-- CONFIRMAR AL FUSIONAR: valor por omisión y valores válidos --> | Tipo de fraccionamiento según la norma del estado |
-| `zona` | `"H4-U"` | Zona habitacional. Fija frente y superficie mínimos del lote (ver tabla abajo) |
-| `modo` | `"auto"` | Tipo de traza. `auto` prueba varias y elige la de mejor puntaje. Otros valores: `ordenado` (malla recta), `hibrido` (malla curva paralela a una curva de nivel), `organico`, `urbanista`, `todos`. Déjalo en `auto` salvo que quieras forzar un estilo |
-| `lote` | frente 6.0, fondo 15.0 | Medidas del lote tipo en metros. `frente_min` y `area_min` (opcionales) suben el mínimo de la zona; nunca lo bajan |
-| `acceso` | sin valor | Coordenadas `[x, y]` del ingreso. Solo si no puedes marcar `SALIDA 1` en el DXF. Si lo capturas, manda sobre el dibujo |
+| `[proyecto]` | `nombre` ("PREDIO") | Siempre |
+| `[normativa]` | `estado` ("Jalisco"), `tipo_fraccionamiento` (""), `zona` ("H4-U") | Siempre. Fuera de Jalisco se usa el tipo y la zona no se toma en cuenta |
+| `[lote]` | `frente` (6.0), `fondo` (15.0), en metros | Siempre. No puede quedar abajo del mínimo de la zona o del tipo |
+| `[areas]` | `cesion_pct` (16.0), `comercial_pct` (0.0), `planta_tratamiento` (false), `manzana_min_lotes` (10) | Según el proyecto y la norma |
+| `[vialidades]` | `pendiente_minima` (0.5 %), `pendiente_maxima_calle` (10 %) | Si el municipio pide otros límites |
+| `[vialidades.avenida]` | `jerarquia` ("subcolectora"), `arroyo` (10.6), `banqueta` (1.2), `lados_banqueta` (2) | Si el municipio pide otra sección para la avenida de ingreso |
+| `[vialidades.calle]` | `jerarquia` ("local"), `arroyo` (7.6), `banqueta` (1.2), `lados_banqueta` (2) | Si el municipio pide otra sección para las calles |
+| `[calles]` | `tema` (""), `avenida` (""), `nombres` ([]) | Para nombrar las calles. Si das `nombres`, el tema no se usa |
+| `[pavimento]` | `tipo` ("empedrado"), `cbr` (5.0), `esal_avenida` (200000), `esal_calle` (50000) | Con mecánica de suelos y estudio de tránsito |
+| `[geocelda]` | `lleva` (true), `capa` ("base") | Según el proyecto |
+| `[ingenierias]` | `habitantes_por_vivienda` (5), `dotacion` (300), `aportacion` (0.8), `intensidad_lluvia` (80), `coeficiente_escurrimiento` (0.75), `kva_por_vivienda` (1.5), `kva_transformador` (100), `caida_tension_max` (3), `watts_luminaria` (60), `separacion_luminarias` (30) | Con las factibilidades del organismo operador y de CFE, y la curva de lluvia |
+| `[dxf]` | `capa_poligono`, `capa_curvas`, `capa_cotas` (vacías) | Solo si tus capas tienen otros nombres |
+| `[trazo]` | `modo` ("auto"), `variantes_organico` (4) | Para forzar un estilo de traza o acortar la corrida |
 
-Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el plan parcial de tu predio):
+Valores de `jerarquia`: `colectora`, `colectora menor`, `subcolectora`, `local`, `tranquilizada`. Valores de `tipo` de pavimento: `empedrado`, `adoquin`, `asfalto`, `concreto`, `hibrido` (huellas de concreto con empedrado). Valores de `modo`: `auto` (prueba varias trazas y elige la de mejor puntaje), `todos`, `urbanista`, `ordenado` (malla recta), `hibrido` (malla curva paralela a una curva de nivel), `organico`.
+
+Mínimos por zona en Jalisco:
 
 | Zona | Superficie mínima (m²) | Frente mínimo (m) | COS | CUS | Viviendas por hectárea, máximo |
 |---|---|---|---|---|---|
@@ -403,6 +464,40 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | H2-U | 300 | 10 | 0.6 | 1.2 | 19 |
 | H3-U | 140 | 8 | 0.7 | 1.4 | 39 |
 | H4-U | 90 | 6 | 0.8 | 1.6 | 58 |
+
+### 8.2 Parámetros avanzados
+
+Cualquier otro criterio del programa se puede cambiar con su **nombre interno**, en dos secciones opcionales al final del archivo:
+
+```toml
+[avanzado.lotificacion]
+lote_fondo_max = 30.0
+
+[avanzado.planos]
+manning = 0.010
+```
+
+La lista completa, con los valores vigentes, la da el propio programa:
+
+```
+python fraccionar.py --parametros-avanzados
+```
+
+Si pones en `[avanzado]` un dato que tiene su lugar en las secciones de arriba, el programa te dice en cuál va. Las tablas siguientes explican los nombres internos. Son también los nombres que usan los archivos `.json`.
+
+#### Lotificación: `[avanzado.lotificacion]`
+
+**Datos generales**
+
+| Parámetro | Por omisión | Qué es y cuándo cambiarlo |
+|---|---|---|
+| `proyecto` | `"PREDIO"` | Nombre del fraccionamiento. Sale en rótulos y en el nombre de los archivos. Cámbialo siempre |
+| `estado` | `"jalisco"` | Estado de la República. Decide qué archivo de `normas/` se usa. En el `.toml` va en `[normativa]` |
+| `tipo_fraccionamiento` | el que marca el archivo del estado | Tipo de fraccionamiento según la ley del estado (ver [Normativa por estado](normativa_por_estado.md)). En Jalisco es la zona. En el `.toml` va en `[normativa]` |
+| `zona` | `"H4-U"` | Zona habitacional de Jalisco. Fija frente y superficie mínimos del lote (tabla en 8.1) |
+| `modo` | `"auto"` | Tipo de traza. `auto` prueba varias y elige la de mejor puntaje. Otros valores: `ordenado` (malla recta), `hibrido` (malla curva paralela a una curva de nivel), `organico`, `urbanista`, `todos`. Déjalo en `auto` salvo que quieras forzar un estilo |
+| `lote` | frente 6.0, fondo 15.0 | Medidas del lote tipo en metros. `frente_min` y `area_min` (opcionales) suben el mínimo de la zona; nunca lo bajan |
+| `acceso` | sin valor | Coordenadas `[x, y]` del ingreso. Solo si no puedes marcar `SALIDA 1` en el DXF. Si lo capturas, manda sobre el dibujo |
 
 **Calles**
 
@@ -419,11 +514,13 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `retorno_lotes_n` | 4 | Número de lotes en el remate del retorno |
 | `frente_retorno_factor` | 1.25 | Cuánto más ancho es el frente de los lotes de retorno respecto al lote tipo |
 | `pend_max_local` | 10.0 | Pendiente máxima de calle local, en % |
-| `pend_min` | 0.5 | Pendiente mínima de rasante para que el agua corra, en % |
+| `pend_min` | 0.5 | Pendiente mínima de rasante para que el agua corra, en %. Es obligada en todos los tramos: donde el terreno no la da, se logra con terraplén, que se reporta |
 | `lotes_en_colectora` | `true` | Permite lotes con frente a la avenida |
 | `lotes_en_ligas` | `true` | Permite lotes con frente a las calles de liga |
 | `capa_afectacion` | `"AFECT\|VIAL-EXIST\|VIALIDAD-EXIST"` | Palabras que identifican la capa de vialidad existente |
 | `afectacion_seccion` | 20.0 | Sección que se reserva a la vialidad existente, en metros |
+| `salida_liga_max` | 90.0 | Largo máximo, en metros, del tramo que liga una salida adicional (`SALIDA 2`) a la red. Con 0 no se liga |
+| `salida_liga_lotes_max` | 6 | Lotes que se acepta perder por ligar esa salida. Si cuesta más, la liga se descarta y se explica |
 | `lotes_en_afectacion` | `true` | Permite lotes con frente a la vialidad existente |
 
 **Áreas**
@@ -433,6 +530,8 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `cesion_pct` | 16.0 | Porcentaje de cesión sobre el área bruta. Cámbialo según la norma de tu estado y tipo de fraccionamiento |
 | `cesion_ubicacion` | `"auto"` | Dónde nace el parque principal. `auto`: al remate del eje de ingreso. `restriccion`: junto al cauce. También acepta coordenadas `[x, y]` |
 | `cesion_min_poligono` | 60.0 | Un polígono de cesión menor a esto (m²) se integra al vecino y la cesión se repone junto a un parque |
+| `cesion_tol_pct` | 0.05 | Tolerancia, en puntos porcentuales, para dar por cumplida la cesión |
+| `cesion_frente_min` | 6.0 | Un polígono de cesión con menos frente a calle que esto, en metros, se reporta como sin acceso |
 | `comercial_pct` | 0.0 | Porcentaje del predio para comercio |
 | `meta_vendible` | `[56.0, 65.0]` | Intervalo deseado de área vendible, en %. Fuera de él, el cuadro marca REVISAR |
 | `meta_vialidad` | `[19.0, 23.0]` | Intervalo deseado de vialidad, en % |
@@ -442,6 +541,7 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `infra_max_pct` | 0.5 | Tope de infraestructura, en % del área bruta. Manda sobre el anterior |
 | `casa_club_cada` | sin valor | Una casa club por cada tantos lotes. Sin valor: 80 lotes en H3-U y H4-U, 40 en las demás |
 | `casa_club_sep` | 110.0 | Separación entre casas club, en metros |
+| `casa_club_lindero_min` | 4.0 | Lindero común mínimo, en metros, entre cada casa club y la cesión |
 | `senderos_pct` | 6.0 | Porcentaje para franjas verdes con sendero |
 | `sendero_cada` | 150.0 | Una franja verde cada tantos metros |
 | `estac_fondo` | 5.5 | Fondo del estacionamiento dentro de la cesión, en metros |
@@ -454,6 +554,7 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `lote_excedente_a_cesion` | `true` | Si el lote de más no se puede partir, su fondo excedente pasa a la cesión vecina y la misma superficie sale de un parque como lote con frente a calle |
 | `lote_fondo_max` | 30.0 | Fondo a partir del cual un lote se reporta como observación, en metros |
 | `fondo_max_factor` | 1.35 | Cuánto puede crecer el fondo de un lote respecto al tipo al llenar la manzana |
+| `lote_rectangularidad_min` | 0.7 | Al partir un lote de más, cada pieza debe llenar al menos esta fracción de su rectángulo envolvente. Evita lotes en cuña |
 
 **Cauces y restricciones**
 
@@ -511,22 +612,24 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `franja_servicio`, `franja_desnivel`, `franja_alcance` | 3.0, 1.0, 130.0 | Franja de servicio en el lindero bajo, por donde corre el colector cuando el terreno lo pide |
 | `sendero_lotes_min` | 2.0 | Ancho mínimo de una franja verde, en veces el frente del lote |
 | `residual_min_acd` | 400.0 | Un sobrante mayor a esto, en m², se cuenta como cesión |
+| `vendible_min_viable` | 20.0 | Vendible mínimo, en %, para entregar una traza que no logra cerrar la cesión. Abajo de esto el programa dice que no sale un fraccionamiento |
+| `terraceria_h_max_aceptable` | 6.0 | Si la mejor traza tiene cortes o rellenos mayores a esto, en metros, el programa sigue probando otros estilos de traza |
 
-### 8.2 Planos y memorias (archivo de `planos.py` y `memorias.py`)
+#### Planos y memorias: `[avanzado.planos]`
 
 **Nombres**
 
 | Parámetro | Por omisión | Qué es y cuándo cambiarlo |
 |---|---|---|
-| `nombres` | CALLE 1, CALLE 2... | Lista de nombres de calle, en el orden CALLE 1, CALLE 2... Si faltan nombres, las calles restantes conservan su número |
-| `nombre_avenida` | `"AV. PRINCIPAL"` | Nombre de la avenida de ingreso. Hoy solo se aplica si también capturas `nombres` |
+| `nombres` | CALLE 1, CALLE 2... | Lista de nombres de calle, en el orden CALLE 1, CALLE 2... Si faltan nombres, las calles restantes conservan su número. En el `.toml` es más fácil elegir un tema en `[calles]` |
+| `nombre_avenida` | `"AV. PRINCIPAL"` | Nombre de la avenida de ingreso |
 
 **Pavimento** (confirmar todo con mecánica de suelos)
 
 | Parámetro | Por omisión | Qué es y cuándo cambiarlo |
 |---|---|---|
 | `pavimento` | `"empedrado"` | `empedrado`, `adoquin`, `asfalto`, `concreto` o `hibrido` (huellas de concreto con empedrado) |
-| `geocelda` | `"base"` | Capa donde va la geocelda: `base`, `subbase` o `null` para no usarla |
+| `geocelda` | `"base"` | Capa donde va la geocelda: `base` o `subbase`. En el `.toml` se captura en `[geocelda]` (`lleva` y `capa`) |
 | `geocelda_factor` | 1.3 | Factor de mejora de la capa con geocelda. Lo define el fabricante |
 | `geocelda_altura` | 0.15 | Altura de la celda, en metros |
 | `esal` | `[200000, 50000]` | Tránsito de diseño en ejes equivalentes: avenida y calle local. Sustitúyelo con el aforo |
@@ -549,6 +652,7 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `hw_c` | 150.0 | Coeficiente de Hazen-Williams de la tubería |
 | `v_ap` | 1.5 | Velocidad máxima para elegir diámetro, en m/s |
 | `diam_ap` | 0.076 a 0.305 | Diámetros disponibles, en metros |
+| `hidrante_sep`, `hidrante_diam` | 200.0, 0.102 | Separación máxima entre hidrantes contra incendio y diámetro mínimo de la tubería que los alimenta, en metros. Supuestos por confirmar |
 
 **Drenaje sanitario** (confirmar con el organismo operador)
 
@@ -563,7 +667,9 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `s_min` | 0.004 | Pendiente mínima de tubería |
 | `colchon` | 0.90 | Colchón mínimo sobre el tubo, en metros |
 | `prof_max` | 5.5 | Profundidad máxima de pozo, en metros |
-| `tramo_max` | 80.0 | Distancia máxima entre pozos, en metros |
+| `tramo_max` | 80.0 | Largo máximo de tramo entre pozos al trazar la red, en metros |
+| `sep_pozos_max` | 125.0 | Separación máxima admisible entre pozos, en metros. Supuesto por confirmar |
+| `caida_pozo` | 0.60 | Caída en pozo, en metros. Supuesto por confirmar |
 | `diam_ds` | 0.25 a 0.61 | Diámetros disponibles, en metros |
 | `contra`, `contra_tol` | 60.0, 2.0 | Cómo elige la red su camino a la descarga: `contra` castiga los tramos que irían cuesta arriba; `contra_tol` es cuánto puede subir el terreno, en metros, sin dejar de ir por gravedad |
 | `ef_bomba`, `d_imp`, `diam_imp`, `v_imp_min`, `v_imp_max`, `arranques_max`, `celeridad`, `pres_trabajo_imp` | 0.6, 0.100, 0.100 a 0.300, 0.6, 1.5, 6, 400, 100 | Cárcamos de bombeo y líneas a presión, cuando se necesitan |
@@ -584,6 +690,9 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `coinc` | 1.0 en todos los escalones | Tabla de factor de coincidencia: pares `[viviendas desde, factor]`. Viene sin reducción hasta que captures la de CFE |
 | `kva_trafo` | 100.0 | Capacidad máxima de transformador admitida, en kVA |
 | `kvas_trafo` | 25, 37.5, 50, 75, 100 | Capacidades disponibles. Se elige la menor que cumple |
+| `viv_min_trafo` | 10 | Una calle con menos viviendas que estas no lleva transformador propio: se conecta al vecino si cumple caída y carga |
+| `com_sistema`, `kvas_trafo_3f` | `"monofasico"`, 30 a 300 | Sistema con que se alimenta el comercio y capacidades de transformador trifásico disponibles |
+| `com_kva_bt` | 10.0 | El comercio con demanda hasta este valor, en kVA, se alimenta en baja tensión del transformador vecino. Con 0 siempre lleva transformador propio |
 | `carga_trafo` | 0.80 | Carga máxima del transformador, como fracción |
 | `dv_max` | 3.0 | Caída de tensión máxima en baja tensión, en % |
 | `cables_bt` | Al XLP 1/0, 3/0 y 350 kcmil | Cables de baja tensión: nombre, resistencia (ohm/km) y capacidad (A). Las capacidades de 120, 155 y 250 A son de referencia para aluminio a 75 °C: confírmalas con la NOM-001-SEDE y los factores de agrupamiento y temperatura |
@@ -594,4 +703,4 @@ Mínimos por zona que trae el programa (Jalisco; verifica contra `normas/` y el 
 | `sep_lum` | 30.0 | Separación máxima entre postes de alumbrado, en metros |
 | `v_al`, `dv_al_max`, `cables_al` | 240, 3.0, Al XLP 6, 4 y 2 AWG | Tensión, caída máxima y cables de los circuitos de alumbrado |
 
-Los valores por omisión se leyeron del código: diccionario `DEF` de `motor.py`, y `DEF`, `DEF_VIAL` y `DEF_RE` de `planos.py`.
+Si una tabla y el programa no coinciden, manda lo que conteste `python fraccionar.py --parametros-avanzados`.

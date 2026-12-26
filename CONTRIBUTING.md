@@ -9,19 +9,21 @@ No hace falta saber programar para ayudar: reportar un problema bien documentado
 Abre un reporte (*issue*) en la página del proyecto en GitHub con:
 
 - Qué esperabas y qué salió: el plano, cuadro o memoria, y el valor.
-- El texto completo que escribió la terminal, incluidos los renglones `poligono del predio`, `salidas`, `topografia` y `terreno`.
-- Los parámetros usados (los archivos `.json`) y, si se puede compartir, el DXF del predio.
+- Lo que contesta `python fraccionar.py --revisar predio.dxf`.
+- El archivo de parámetros (`.toml`), el `RESUMEN.txt` y, si el programa se detuvo, la bitácora (`_trabajo/bitacora.log`).
+- Si se puede compartir, el DXF del predio.
 - La versión de Python y el sistema operativo.
 
 **No subas archivos `_estado.pkl`.** Antes de reportar, revisa [Problemas frecuentes](docs/problemas_frecuentes.md).
 
 ## Aportar una norma estatal o municipal
 
-<!-- CONFIRMAR AL FUSIONAR: carpeta normas/ con un JSON por estado. Indicar aquí el nombre de archivo, los campos obligatorios y la prueba que valida el formato. -->
-La normativa vive en la carpeta `normas/`, un archivo por estado. Para agregar o corregir un estado:
+La normativa vive en la carpeta `normas/`, un archivo JSON por estado. El procedimiento completo y la estructura del archivo están en [`normas/README.md`](normas/README.md), sección "Cómo agregar un estado". En resumen:
 
-- Cada valor debe llevar su **fuente**: nombre de la ley o reglamento, artículo y fecha de la versión consultada, con enlace a la publicación oficial.
-- No captures valores "de memoria" ni de resúmenes de terceros. Si un valor no se pudo verificar en el texto oficial, márcalo como por confirmar.
+- Cada dato lleva su **artículo** y la clave del ordenamiento, con la liga del texto oficial y la fecha de consulta.
+- No captures valores "de memoria" ni de resúmenes de terceros. Lo que no encuentres en el texto va en `null` con la nota de "sin fuente verificada"; nunca se rellena con un valor estimado.
+- Valida antes de subir: `python normas.py <estado>` y `python -m pytest -q tests/test_normas.py`.
+- Agrega el estado a las tablas de `normas/README.md` y de `docs/normativa_por_estado.md`.
 - Si la norma municipal difiere de la estatal, dilo en el reporte: hoy el programa no distingue municipios.
 
 ## Proponer un cambio al programa
@@ -37,7 +39,8 @@ La normativa vive en la carpeta `normas/`, un archivo por estado. Para agregar o
 
 **Cálculo**
 
-- Los parámetros de cálculo van en los diccionarios de valores por omisión (`DEF` en `motor.py`; `DEF`, `DEF_VIAL` y `DEF_RE` en `planos.py`) y se pueden sustituir con el archivo `--params`. No se dejan valores fijos dentro de las funciones.
+- Los parámetros de cálculo van en los diccionarios de valores por omisión (`DEF` en `motor.py`; `DEF`, `DEF_VIAL` y `DEF_RE` en `planos.py`) y se pueden sustituir desde el archivo de parámetros. No se dejan valores fijos dentro de las funciones.
+- Un parámetro que el usuario deba ver con nombre llano se declara además en `entradas.py`, que es de donde salen la plantilla `ejemplos/parametros.toml`, el asistente y la validación.
 - Todo valor que no venga de una norma verificada se declara como supuesto, con su fuente o con la leyenda de que no la tiene, y aparece en la sección "Supuestos y pendientes" de la memoria.
 - El programa no corrige en silencio lo que rebasa un límite: lo marca REVISAR y lo reporta en las observaciones.
 - Un mismo número sale de un solo cálculo. El resumen, los planos, el Excel y la memoria en Word leen la misma función.
@@ -58,6 +61,7 @@ La normativa vive en la carpeta `normas/`, un archivo por estado. Para agregar o
 **Código**
 
 - Los archivos `.py` se quedan en la raíz del repositorio; los programas se corren como indica el `README.md`.
+- Los errores de datos de entrada se dicen en español llano, con qué pasó y qué hacer; no se le muestra al usuario una traza de Python. Para verla al desarrollar: variable de entorno `FRACCIONAR_TRAZA=1`.
 - Comentarios y mensajes de *commit* en español.
 
 ## Documentación
@@ -74,11 +78,13 @@ La documentación está escrita para ingenieros civiles, arquitectos y urbanista
 |---|---|
 | Capas o entidades que se leen del DXF | `docs/guia_de_uso.md` (sección 4) y la plantilla |
 | Parámetros o valores por omisión | `docs/guia_de_uso.md` (sección 8) y `docs/como_leer_los_resultados.md` (supuestos) |
+| Opciones de `fraccionar.py`, preguntas del asistente o carpetas del paquete | `README.md` y `docs/guia_de_uso.md` (secciones 5 a 7) |
+| Datos de `normas/` | `normas/README.md` y `docs/normativa_por_estado.md` |
 | Planos, memorias u hojas de Excel | `docs/como_leer_los_resultados.md` |
 | Mensajes de error o avisos | `docs/problemas_frecuentes.md` |
 | Reglas de trazo o de cálculo | `docs/reglas_de_diseno.md` |
 
-- No se citan artículos de ley en las guías. Lo normativo va en `normas/`, con su fuente.
+- No se citan artículos de ley en las guías de `docs/`. Lo normativo va en `normas/`, con su fuente.
 
 ## Licencia
 

@@ -29,6 +29,23 @@ def merge(a, b):
     return o
 
 
+_union_geos = unary_union
+
+
+def unary_union(gs):
+    """Union tolerante: si GEOS truena por geometrias invalidas o casi coincidentes (TopologyException),
+    se reintenta con las piezas validadas y, como ultimo recurso, llevadas a una rejilla de 0.1 mm."""
+    try:
+        return _union_geos(gs)
+    except shapely.errors.GEOSException:
+        gl = [gs] if hasattr(gs, "geom_type") else list(gs)
+        gl = [shapely.make_valid(g) for g in gl if g is not None and not g.is_empty]
+        try:
+            return _union_geos(gl)
+        except shapely.errors.GEOSException:
+            return _union_geos([shapely.set_precision(g, 1e-4) for g in gl])
+
+
 def polis(g):
     if g is None or g.is_empty:
         return []
@@ -47,7 +64,12 @@ def lineas(g):
 
 # ------------------------------------------------------------------ lectura DXF
 def leer_dxf(ruta, P):
-    doc = ezdxf.readfile(ruta)
+    if not os.path.isfile(ruta):
+        sys.exit("ERROR: no existe el archivo '%s'." % ruta)
+    try:
+        doc = ezdxf.readfile(ruta)
+    except (IOError, ezdxf.DXFError, UnicodeDecodeError, ValueError) as ex:
+        sys.exit("ERROR: '%s' no se pudo leer como DXF (%s). Si el plano esta en DWG, guardelo desde AutoCAD como DXF (version 2010 o posterior)." % (ruta, str(ex)[:120]))
     ent, cotas, restr, afect = [], [], [], []
     marcas, omit = [], {}  # marcas de salida: [numero o None, (x, y), es_texto]
     pat_s = r"SALIDA|ACCES|ENTRADA"
@@ -111,8 +133,19 @@ def leer_dxf(ruta, P):
                  "y no se toman como predio. Dibuje el lindero como polilinea cerrada en una capa llamada POLIGONO (o LINDERO, LIMITE, PREDIO, TERRENO), "
                  "o indique la capa con el parametro capa_poligono." % len(cand))
     lim = max(grupo, key=lambda e: Polygon([q[:2] for q in e["pts"]]).area)
-    site = Polygon([q[:2] for q in lim["pts"]]).buffer(0)
+    crudo = Polygon([q[:2] for q in lim["pts"]])
+    site = crudo.buffer(0)
+    if not polis(site) or site.area < 1.0:
+        sys.exit("ERROR: el poligono del predio (capa %s) no encierra superficie; revise que el lindero este cerrado y no sea una linea doblada sobre si misma." % lim["capa"])
     site = max(polis(site), key=lambda g: g.area)
+    if not crudo.is_valid:
+        print("  aviso: el lindero se cruza a si mismo; se uso la parte mayor (%.2f m2). Revise el poligono en el DXF." % site.area, file=sys.stderr)
+    mnx_, mny_, mxx_, mxy_ = site.bounds
+    if site.area > 2.5e7 or max(mxx_ - mnx_, mxy_ - mny_) > 2.0e4:
+        sys.exit("ERROR: el predio mide %.0f m2 (%.0f x %.0f): el dibujo parece estar en milimetros o centimetros. Escale el DXF a metros y vuelva a correr." % (
+            site.area, mxx_ - mnx_, mxy_ - mny_))
+    if site.area < 1000.0:
+        print("  aviso: el predio mide solo %.2f m2; confirme que el DXF esta dibujado en metros." % site.area, file=sys.stderr)
     print("  poligono del predio: capa %s (%s), %.2f m2; %d polilineas cerradas mas no se usaron como predio (%d de ellas con elevacion)%s." % (
         lim["capa"], "reconocida por el nombre de la capa" if por_capa else "sin capa de poligono: se tomo la polilinea cerrada sin elevacion mas grande", site.area,
         len(cand) - 1, sum(1 for e in cand if e is not lim and (abs(e["z"]) > 1e-9 or e["zvar"] > 1e-9)),
@@ -383,8 +416,12 @@ def nk(c):
     return (round(c[0], 2), round(c[1], 2))
 
 
-def depurar(todas, acceso, lmin_cola, lmax_cola, tipo_fn):
-    edges = lineas(unary_union(todas))
+def depurar(todas, acceso, lmin_cola, lmax_cola, tipo_fn, anclas=()):
+    """Limpia la red: quita lo desligado del acceso y las colas cortas. `anclas` son puntos del lindero (salidas ligadas) cuyo tramo no es cola aunque sea corto."""
+    anc = {nk(c) for c in anclas}
+    # el nodado deja a veces segmentos de longitud casi nula (dos lineas que se tocan con error de redondeo):
+    # no son calles y, como frente de lotes, generan puntos repetidos que tumban el Voronoi
+    edges = [e for e in lineas(unary_union(todas)) if e.length > 0.02 or nk(e.coords[0]) != nk(e.coords[-1])]
     a0 = nk(acceso)
     while True:
         edges = lineas(linemerge(MultiLineString(edges))) if len(edges) > 1 else edges
@@ -393,6 +430,8 @@ def depurar(todas, acceso, lmin_cola, lmax_cola, tipo_fn):
         for i, e in enumerate(edges):
             for c in (e.coords[0], e.coords[-1]):
                 adj.setdefault(nk(c), []).append(i)
+        if not adj:
+            raise ValueError("la red vial quedo sin tramos dentro del predio")
         ini = min(adj, key=lambda k: math.dist(k, a0))
         vis, pend = set(), [ini]
         nodos = {ini}
@@ -410,7 +449,7 @@ def depurar(todas, acceso, lmin_cola, lmax_cola, tipo_fn):
         for i in sorted(vis):
             e = edges[i]
             ka, kb = nk(e.coords[0]), nk(e.coords[-1])
-            cola = (len(adj[ka]) == 1 and ka != ini) or (len(adj[kb]) == 1 and kb != ini)
+            cola = (len(adj[ka]) == 1 and ka != ini and ka not in anc) or (len(adj[kb]) == 1 and kb != ini and kb not in anc)
             if cola and ka != kb and (e.length < lmin_cola or tipo_fn(e) == "X"):
                 cambio = True
                 continue
@@ -421,7 +460,7 @@ def depurar(todas, acceso, lmin_cola, lmax_cola, tipo_fn):
     out, finales = [], []
     for i, e in enumerate(edges):
         ka, kb = nk(e.coords[0]), nk(e.coords[-1])
-        da, dbb = len(adj[ka]) == 1 and ka != ini, len(adj[kb]) == 1 and kb != ini
+        da, dbb = len(adj[ka]) == 1 and ka != ini and ka not in anc, len(adj[kb]) == 1 and kb != ini and kb not in anc
         if (da or dbb) and e.length > lmax_cola and tipo_fn(e) != "C":
             e = substring(e, e.length - lmax_cola, e.length) if da else substring(e, 0, lmax_cola)
         if da:

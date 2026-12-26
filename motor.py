@@ -1567,7 +1567,8 @@ DEF.update({"kv_cresta": None, "kv_columpio": None, "kv_cresta_avenida": None, "
             "quiebre_tol": 0.5, "meseta_largo": 6.0,  # supuestos: quiebre en cruce que no pide curva (%) y meseta antes de la avenida (m)
             # pavimento con el que se mide la caja de las terracerias del resumen: empedrado, adoquin, asfalto, concreto o hibrido, y geocelda
             # "base", "subbase" o "no". En None se usa el de planos.DEF; conviene poner aqui el mismo que en los parametros de planos.
-            "pavimento": None, "geocelda": None})
+            "pavimento": None, "geocelda": None,
+            "bombeo": None})  # bombeo de la avenida (%) con el que la calle local empata a su guarnicion; en None, el de planos.DEF
 
 
 def rasantes(S):
@@ -1616,6 +1617,30 @@ def rasantes(S):
             zn[i] = (U[i] + Lw[i]) / 2
 
     limitar()
+    # Empate de las calles locales con la avenida. Del eje de la avenida a su guarnicion manda el bombeo de la avenida. La calle que BAJA desde
+    # la avenida sigue esa superficie hasta la guarnicion y de ahi sale con una sola curva vertical dentro de la calle (PCV en la guarnicion),
+    # siempre bajando: no queda punto bajo. La calle que SUBE desde la avenida no se empata a la guarnicion porque eso haria un punto bajo:
+    # conserva su tangente desde el eje y el quiebre contra el bombeo se reporta con su valor.
+    b_ = float(P["bombeo"] if P.get("bombeo") is not None else PLN.DEF["bombeo"]) / 100
+    lmin_l = PLN.kv_vial(P, False)[2]
+    arr_av = {}
+    for v, (ids, d) in zip(S["vias"], tr):
+        if v["tipo"] == "C":
+            for i in (ids[0], ids[-1]):
+                arr_av[i] = max(arr_av.get(i, 0.0), min(v.get("arroyo", v["R"]), v["R"]) / 2)
+    ext_v = {id(v): (ids[0], ids[-1], len(ids) - 1, d) for v, (ids, d) in zip(S["vias"], tr)}
+
+    def emp_geo(v_, nodo):
+        """(media seccion de arroyo de la avenida, muestras hasta la guarnicion, muestras de media curva, paso) del empate del tramo v_ en ese cruce;
+        None si el tramo es de la avenida, el cruce no esta sobre ella o el tramo es demasiado corto para empatar."""
+        a_, b2_, n_, d_ = ext_v[id(v_)]
+        if v_["tipo"] == "C" or nodo not in arr_av or nodo not in (a_, b2_) or a_ == b2_:
+            return None
+        kg = max(1, int(round(arr_av[nodo] / d_)))
+        hk = max(1, int(math.ceil(lmin_l / 2 / d_ - 1e-9)))
+        if n_ < kg + 2 * hk + 3:
+            return None
+        return arr_av[nodo], kg, hk, d_
     # cadenas de nodos de paso (grado 2): la calle sube o baja en un solo sentido entre sus extremos
     vistos = set()
     for i0 in [i for i in nod if len(nod[i]) != 2]:
@@ -1648,6 +1673,16 @@ def rasantes(S):
         # sus vecinos ya fijados por lo menos la pendiente minima por la longitud del tramo (no solo del vecino por el que le llego el agua).
         # Nunca se baja un cruce: lo que falta de desnivel se da con terraplen, que se acepta y se reporta.
         pmn_ = P["pend_min"] / 100
+
+        def pide(i, j, v_):
+            """Desnivel minimo para que el cruce j quede arriba del cruce i con la pendiente minima en el tramo v_. Si j esta sobre la avenida y el
+            tramo es una calle local, la calle baja desde la guarnicion de la avenida con su curva de empate: el desnivel se mide desde el PIV."""
+            L_ = v_["geom"].length
+            e_ = emp_geo(v_, j)
+            if e_ is None:
+                return pmn_ * L_ + 1e-6
+            sj = e_[3] * (e_[1] + e_[2])  # distancia del eje de la avenida al PIV del empate
+            return pmn_ * (L_ - sj) + b_ * sj + 1e-6
         cand = {i: float("inf") for i in nod}
         for i in sal:
             cand[i] = zn[i]
@@ -1662,7 +1697,7 @@ def rasantes(S):
             for j, _v in nod[i]:
                 if j in fijo:
                     continue
-                nz = max(zn[j], zz_ + pmn_ * _v["geom"].length + 1e-6)
+                nz = max(zn[j], zz_ + pide(i, j, _v))
                 if cand[j] == float("inf") or nz > cand[j]:
                     cand[j] = nz; heapq.heappush(pq, (nz, j))
         sube = max([fijo[i] - zn[i] for i in fijo] or [0.0])
@@ -1671,54 +1706,130 @@ def rasantes(S):
         for i, zz_ in fijo.items():
             zn[i] = zz_
     zr = zt.copy()
-    for v, (ids, d) in zip(S["vias"], tr):
-        ii = np.array(ids)
-        n_ = len(ids) - 1
-        sx = np.arange(n_ + 1) * d
-        za, zb, Lg = zn[ids[0]], zn[ids[-1]], n_ * d
-        gmx = JERARQ[v["jer"]]["pend"] / 100
+    pmn = P["pend_min"] / 100
+
+    def disena(sx, ztv, za, zb, gmx, kc_, ks_, lmin_, m0, m1):
+        """Rasante entre dos puntos fijos: una tangente, o dos con su curva vertical cuando eso ahorra terracerias. m0 y m1 son las longitudes ya
+        ocupadas en cada extremo por la curva de empate con la avenida. Devuelve (cotas, PIV o None, curva o None, pendiente minima posible)."""
+        n_ = len(sx) - 1
+        Lg = float(sx[-1])
         recta = za + (zb - za) * sx / max(Lg, 1e-9)
-        mejor, cmej, piv = recta, float(np.abs(recta - zt[ii]).sum()), None
-        pmn = P["pend_min"] / 100
+        mejor, cmej, piv = recta, float(np.abs(recta - ztv).sum()), None
         sg_ = 1.0 if zb >= za else -1.0
-        v["pmin_ok"] = bool(abs(zb - za) >= pmn * Lg - 1e-9)  # el desnivel entre los cruces alcanza para dar la pendiente minima sin columpio ni bordo
-        kc_, ks_, lmin_, _vel, _fk = PLN.kv_vial(P, v.get("tipo") == "C")  # la avenida se recorre mas rapido: pide curva mas larga
+        pok = bool(abs(zb - za) >= pmn * Lg - 1e-9)  # el desnivel alcanza para dar la pendiente minima sin columpio ni bordo
         if Lg >= P["rasante_piv_min"] and n_ >= 6:  # un punto de inflexion (dos pendientes) cuando ahorra terracerias
             for k in range(3, n_ - 2):
                 s_ = sx[k]
                 lo_, hi_ = min(za, zb), max(za, zb)
-                if v["pmin_ok"]:  # pendiente minima obligada en las dos tangentes, en el sentido del tramo
+                if pok:  # pendiente minima obligada en las dos tangentes, en el sentido del tramo
                     q1, q2 = za + sg_ * pmn * s_, zb - sg_ * pmn * (Lg - s_)
                     lo_, hi_ = min(q1, q2), max(q1, q2)
-                zp = float(np.clip(zt[ii][k], lo_, hi_))
+                zp = float(np.clip(ztv[k], lo_, hi_))
                 zp = float(np.clip(zp, max(za - gmx * s_, zb - gmx * (Lg - s_)), min(za + gmx * s_, zb + gmx * (Lg - s_))))
                 Aq = abs((zb - zp) / (Lg - s_) - (zp - za) / s_) * 100
-                if Aq > 0.3 and max(lmin_, (kc_ if (zb - zp) / (Lg - s_) < (zp - za) / s_ else ks_) * Aq) > 2 * min(s_, Lg - s_) + 1e-6:
+                if Aq > 0.3 and max(lmin_, (kc_ if (zb - zp) / (Lg - s_) < (zp - za) / s_ else ks_) * Aq) > 2 * min(s_ - m0, Lg - s_ - m1) + 1e-6:
                     continue  # la curva vertical con el K minimo no cabe en el tramo: ese quiebre no se usa
                 cand = np.where(sx <= s_, za + (zp - za) * sx / s_, zp + (zb - zp) * (sx - s_) / (Lg - s_))
-                c_ = float(np.abs(cand - zt[ii]).sum())
+                c_ = float(np.abs(cand - ztv).sum())
                 if c_ < 0.85 * cmej:
                     mejor, cmej, piv = cand, c_, (float(s_), zp)
-        v["cv"] = None
+        cv = None
         if piv is not None:  # curva vertical parabolica en el cambio de pendiente (un auto bajo no debe pegar en el quiebre)
             sp_, zp = piv
             g1, g2 = (zp - za) / sp_, (zb - zp) / (Lg - sp_)
             A_ = abs(g2 - g1) * 100
             if A_ > 0.3:
                 K_ = kc_ if g2 < g1 else ks_
-                Lcv = min(max(lmin_, K_ * A_), 2 * min(sp_, Lg - sp_))
+                Lcv = min(max(lmin_, K_ * A_), 2 * min(sp_ - m0, Lg - sp_ - m1))
                 s0_ = sp_ - Lcv / 2
                 m_ = (sx >= s0_) & (sx <= sp_ + Lcv / 2)
                 mejor = mejor.copy()
                 mejor[m_] = (zp - g1 * Lcv / 2) + g1 * (sx[m_] - s0_) + (g2 - g1) / (2 * Lcv) * (sx[m_] - s0_) ** 2
-                v["cv"] = dict(s=sp_, z=zp, g1=g1 * 100, g2=g2 * 100, L=Lcv, K=Lcv / A_, tipo="cresta" if g2 < g1 else "columpio", K_min=K_, L_min=lmin_,
-                               vel=_vel, fuente=_fk, ok=bool(Lcv / A_ >= K_ - 1e-6))
+                cv = dict(s=sp_, z=zp, g1=g1 * 100, g2=g2 * 100, L=Lcv, K=Lcv / A_, tipo="cresta" if g2 < g1 else "columpio", K_min=K_, L_min=lmin_,
+                          ok=bool(Lcv / A_ >= K_ - 1e-6))
+        return np.array(mejor, float), piv, cv, pok
+
+    for v, (ids, d) in zip(S["vias"], tr):
+        ii = np.array(ids)
+        n_ = len(ids) - 1
+        sx = np.arange(n_ + 1) * d
+        za, zb, Lg = zn[ids[0]], zn[ids[-1]], n_ * d
+        gmx = JERARQ[v["jer"]]["pend"] / 100
+        kc_, ks_, lmin_, _vel, _fk = PLN.kv_vial(P, v.get("tipo") == "C")  # la avenida se recorre mas rapido: pide curva mas larga
+        ztv = zt[ii]
+        # empates con la avenida: se resuelven con el tramo recorrido desde el cruce de la avenida (u = distancia a ese cruce)
+        k0, k1, z0e, z1e, m0, m1 = 0, n_, za, zb, 0.0, 0.0
+        v["emp"], pend = [], []
+        for fin in (False, True):
+            e_ = emp_geo(v, ids[-1] if fin else ids[0])
+            zc, zo = (zb, za) if fin else (za, zb)  # cota en el eje de la avenida y en el otro cruce
+            if (ids[-1] if fin else ids[0]) not in arr_av or v["tipo"] == "C":
+                continue
+            g_sal = (zo - zc) / max(Lg, 1e-9)  # pendiente con la que la tangente del tramo sale del cruce
+            base_ = dict(fin=fin, A=abs(g_sal + b_) * 100, arroyo=arr_av[ids[-1] if fin else ids[0]], bombeo=b_ * 100)
+            if zo >= zc:
+                v["emp"].append(dict(base_, tipo="sube"))  # empatar a la guarnicion haria un punto bajo: se deja la tangente y se reporta el quiebre
+                continue
+            if e_ is None:
+                v["emp"].append(dict(base_, tipo="corto"))
+                continue
+            _ar, kg, hk, _d = e_
+            zg = zc - b_ * kg * d
+            ge = (zo - zg) / (Lg - kg * d)  # pendiente estimada de salida, para la longitud de la curva
+            Ae = abs(ge + b_) * 100
+            hk = max(hk, int(math.ceil(max(lmin_, (ks_ if ge > -b_ else kc_) * Ae) / 2 / d - 1e-9)))
+            zpv = zc - b_ * (kg + hk) * d  # PIV sobre la prolongacion del bombeo
+            if hk and (kg + 2 * hk > n_ - 3 or (zpv - zo) < pmn * (Lg - (kg + hk) * d) - 1e-9):
+                hk, zpv = 0, zg  # la curva no cabe o dejaria la calle bajo la pendiente minima: quiebre en la guarnicion, sin curva
+            if (zpv - zo) < pmn * (Lg - (kg + hk) * d) - 1e-9 and P["rasante_sin_columpios"]:
+                v["emp"].append(dict(base_, tipo="plano"))  # ni saliendo de la guarnicion alcanza la pendiente minima: se deja la tangente
+                continue
+            if fin:
+                k1, z1e, m1 = n_ - kg - hk, zpv, hk * d
+            else:
+                k0, z0e, m0 = kg + hk, zpv, hk * d
+            pend.append((fin, kg, hk, zc, zg, zpv, base_))
+        if k1 - k0 < 2:  # no deberia pasar (emp_geo ya pide largo): sin empates
+            k0, k1, z0e, z1e, m0, m1, pend = 0, n_, za, zb, 0.0, 0.0, []
+            v["emp"] = [dict(e_, tipo="corto") if e_["tipo"] not in ("sube",) else e_ for e_ in v["emp"]]
+        sub, piv, cv, pok = disena(sx[k0:k1 + 1] - sx[k0], ztv[k0:k1 + 1], z0e, z1e, gmx, kc_, ks_, lmin_, m0, m1)
+        v["pmin_ok"] = pok
+        mejor = np.empty(n_ + 1)
+        mejor[k0:k1 + 1] = sub
+        v["cv"] = None
+        if cv:
+            v["cv"] = dict(cv, s=cv["s"] + sx[k0], vel=_vel, fuente=_fk)
+        Ls = sx[k1] - sx[k0]
+        g_ini = ((piv[1] - z0e) / piv[0]) if piv else (z1e - z0e) / max(Ls, 1e-9)  # primera y ultima tangente del tramo, en el sentido de s
+        g_fin = ((z1e - piv[1]) / (Ls - piv[0])) if piv else g_ini
+        for fin, kg, hk, zc, zg, zpv, base_ in pend:
+            u = (Lg - sx) if fin else sx  # distancia al eje de la avenida
+            kk = np.arange(n_ + 1)
+            du = (n_ - kk) if fin else kk
+            cor = du <= kg + 2 * hk
+            go = -g_fin if fin else g_ini  # pendiente de salida vista desde la avenida (negativa: la calle baja)
+            Lc = 2 * hk * d
+            x = u - kg * d
+            mejor[cor] = np.where(du[cor] <= kg, zc - b_ * u[cor], zg - b_ * x[cor] + ((go + b_) / (2 * Lc) * x[cor] ** 2 if hk else 0.0))
+            A_ = abs(go + b_) * 100
+            sg_abs, sp_abs = (Lg - kg * d, Lg - (kg + hk) * d) if fin else (kg * d, (kg + hk) * d)
+            if hk:
+                tipo_ = "columpio" if go > -b_ else "cresta"
+                K_ = ks_ if tipo_ == "columpio" else kc_
+                g1, g2 = ((-go) * 100, b_ * 100) if fin else (-b_ * 100, go * 100)  # en el sentido de s
+                v["emp"].append(dict(base_, tipo="curva", sg=sg_abs, zg=zg, s=sp_abs, z=zpv, L=Lc, A=A_, g1=g1, g2=g2, K=Lc / max(A_, 1e-9), K_min=K_, cv=tipo_,
+                                     ok=bool(Lc / max(A_, 1e-9) >= K_ - 1e-6)))
+            else:
+                v["emp"].append(dict(base_, tipo="quiebre", sg=sg_abs, zg=zg, A=A_))
+        v["k_calle"] = (max([q[1] for q in pend if not q[0]] or [0]), n_ - max([q[1] for q in pend if q[0]] or [0]))
         zr[ii] = mejor
     for v, (ids, d) in zip(S["vias"], tr):
         h = zr[ids] - zt[ids]
         gr = np.abs(np.diff(zr[ids])) / d * 100 if len(ids) > 1 else np.zeros(1)
         gt = np.abs(np.diff(zt[ids])) / d * 100 if len(ids) > 1 else np.zeros(1)
-        v["ras_max"], v["ras_min"], v["tn_max"] = float(gr.max()), float(gr.min()), float(gt.max())
+        ka_, kb_ = v.pop("k_calle", (0, len(ids) - 1))  # las pendientes del tramo se miden fuera del arroyo de la avenida, donde manda su bombeo
+        gc = gr[ka_:kb_] if kb_ > ka_ else gr
+        v["ras_max"], v["ras_min"], v["tn_max"] = float(gc.max()), float(gc.min()), float(gt.max())
         v["h_corte"], v["h_relleno"] = float(max(0.0, -h.min())), float(max(0.0, h.max()))
         v["perfil"] = [(X[i], float(zt[i]), float(zr[i])) for i in ids]
     # terracerias a subrasante con el pavimento elegido en los parametros (pavimento, geocelda); si no se eligio, con el de planos.DEF.
@@ -1741,11 +1852,14 @@ def rasantes(S):
         if cv and not cv["ok"]:
             S["obs"].append("ALERTA %s: la curva vertical en %s se recorto a %.1f m por falta de espacio y queda con K = %.1f, menor al minimo de %.1f; alargar el tramo o suavizar el quiebre." % (
                 v["id"], cv["tipo"], cv["L"], cv["K"], cv["K_min"]))
-    TR = [q for q in PLN.transiciones(S["vias"], P) if q["L"] > 0]
+    for v in S["vias"]:
+        for e_ in v.get("emp") or []:
+            if e_["tipo"] == "curva" and not e_["ok"]:
+                S["obs"].append("ALERTA %s: la curva de empate con la avenida queda con K = %.1f, menor al minimo de %.1f; revisar ese cruce." % (v["id"], e_["K"], e_["K_min"]))
+    TR = [q for q in PLN.transiciones(S["vias"], P) if not q["resuelto"]]
     if TR:
-        mal_ = [q for q in TR if not q["ok"]]
-        S["obs"].append("Cruces: %d quiebres de pendiente mayores a %.1f %% entre tramos o al salir de la avenida llevan transicion (meseta y curva vertical), dibujada en los perfiles del plano N-R-01%s." % (
-            len(TR), P["quiebre_tol"], ("; en %d no cabe la curva: %s" % (len(mal_), ", ".join(sorted({"%s-%s" % (q["a"], q["b"]) for q in mal_})))) if mal_ else ""))
+        S["obs"].append("Cruces: quedan %d quiebres de pendiente mayores a %.1f %% sin curva vertical, por resolver en el proyecto ejecutivo (la rasante calculada no se altera): %s." % (
+            len(TR), P["quiebre_tol"], "; ".join("%s con %s %.2f %% (%s)" % (q["a"], q["b"], q["A"], q["caso"]) for q in TR)))
     for v in S["vias"]:
         hmx = max(v["h_corte"], v["h_relleno"])
         if hmx > P["altura_max_talud"]:
@@ -2430,7 +2544,8 @@ def escribir_xlsx(S, corr, ruta):
         nomj = {"C": "Ingreso: ", "A": "Afectacion: "}.get(v["tipo"], "") + v["jer"]
         fila(wv, r, [v["id"], nomj, round(v["long"], 2), round(v["R"], 2), round(v.get("tn_max", v["pend"]), 2), round(v.get("ras_max", 0.0), 2), J["pend"],
                      round(v.get("corte", 0.0), 2), round(v.get("relleno", 0.0), 2), round(v.get("h_corte", 0.0), 2), round(v.get("h_relleno", 0.0), 2),
-                     round(v["radio"], 2), J["radio"], '=IF(F%d<=G%d+0.01,"CUMPLE","REVISAR")' % (r, r), '=IF(L%d>=M%d,"CUMPLE","REVISAR")' % (r, r)])
+                     round(v["radio"], 2) if v["radio"] < 9000 else "recta", J["radio"], '=IF(F%d<=G%d+0.01,"CUMPLE","REVISAR")' % (r, r),
+                     '=IF(ISNUMBER(L%d),IF(L%d>=M%d,"CUMPLE","REVISAR"),"CUMPLE")' % (r, r, r)])  # un tramo recto no tiene radio: no se escribe 9999
         r += 1
     uv = max(r - 1, 5)
     fila(wv, r, ["TOTAL", "", "=ROUND(SUM(C5:C%d),2)" % uv, "", "", "", "", "=ROUND(SUM(H5:H%d),2)" % uv, "=ROUND(SUM(I5:I%d),2)" % uv], fb)

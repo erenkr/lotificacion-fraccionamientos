@@ -106,6 +106,16 @@ El resto está en `DEF` al inicio de `planos.py` (dotación, Manning, diámetros
 | `planos.py` | Planos de urbanización y libro de cálculo en Excel |
 | `memorias.py` | Memorias en Word y cuadros de áreas en Excel |
 
+## Pruebas
+
+```bash
+pip install pytest
+python -m pytest            # pruebas rápidas (segundos)
+python -m pytest -m slow    # regresión completa: lotificación del ejemplo y revisión de las 11 láminas
+```
+
+`python revisar_laminas.py` recibe los mismos argumentos que `planos.py` y avisa si algún cuadro o el pie de plano se enciman.
+
 ## Licencia
 
 MIT. Ver el archivo `LICENSE`.

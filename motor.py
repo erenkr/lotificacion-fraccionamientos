@@ -2489,9 +2489,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dxf"); ap.add_argument("--params"); ap.add_argument("--out", default="salida")
     a = ap.parse_args()
-    P = T.merge(DEF, json.load(open(a.params, encoding="utf-8")) if a.params else {})
-    if P["zona"] not in ZONAS:
-        sys.exit("ERROR: la zona '%s' no existe. Zonas validas: %s." % (P["zona"], ", ".join(ZONAS)))
+    U = json.load(open(a.params, encoding="utf-8")) if a.params else {}
+    P = T.merge(DEF, U)
+    # norma del estado (carpeta normas/): parametros "estado" (por omision jalisco) y "tipo_fraccionamiento"
+    import normas
+    if normas.clave(P.get("estado") or "jalisco") == "jalisco" and (P.get("tipo_fraccionamiento") or P["zona"]) not in ZONAS:
+        sys.exit("ERROR: la zona '%s' no existe. Zonas validas: %s." % (P.get("tipo_fraccionamiento") or P["zona"], ", ".join(ZONAS)))
+    try:
+        NR = normas.aplicar(P, P.get("estado") or "jalisco", P.get("tipo_fraccionamiento"), usuario=U, zonas=ZONAS)
+    except ValueError as x:
+        sys.exit("ERROR: %s" % x)
+    P = NR["P"]
+    if NR["estado"] == "jalisco":
+        P["zona"] = NR["tipo"]
+    else:
+        ZONAS[P["zona"]] = NR["zona_motor"]  # la zona del estado se suma a la tabla sin tocar las de Jalisco
+        print("  norma: %s, %s | cesion objetivo %.2f %% del area bruta | lote minimo %.2f m2, frente minimo %.2f m" % (
+            NR["nombre_estado"], NR["nombre_tipo"], P["cesion_pct"], NR["zona_motor"]["sup"], NR["zona_motor"]["frente"]))
+        for x in NR["advertencias"] + (["datos %s: %s" % (normas.SIN_FUENTE, "; ".join(NR["sin_fuente"]))] if NR["sin_fuente"] else []):
+            print("  AVISO de norma: %s" % x)
     Z = ZONAS[P["zona"]]
     L = P["lote"]
     L["frente_min"] = max(L["frente_min"] or 0, Z["frente"])
@@ -2502,6 +2518,7 @@ def main():
     if not corr:
         sys.exit("ERROR: ninguna traza fue viable con estos parametros.")
     S = max(corr, key=lambda s: s["puntaje"])
+    S["obs"] = normas.observaciones(NR, S["res"], S["obs"])
     registrar_salidas(S, P.get("_salidas") or {})
     base = os.path.join(a.out, P["proyecto"].replace(" ", "_"))
     escribir_dxf(S, ent, base + "_lotificacion.dxf")
@@ -2523,7 +2540,7 @@ def main():
     out = dict({k: (round(v, 2) if isinstance(v, float) else v) for k, v in r.items()},
                pct=dict(habitacional=round(100 * r["habitacional"] / b, 2), comercial=round(100 * r["comercial"] / b, 2), vialidad=round(100 * r["vialidad"] / b, 2),
                         cesion=round(100 * r["cesion"] / b, 2), restriccion=round(100 * r["restriccion"] / b, 2), residual=round(100 * r["residual"] / b, 2)),
-               salidas=S.get("salidas") or [], observaciones=S["obs"],
+               salidas=S.get("salidas") or [], norma=normas.resumen(NR, r), observaciones=S["obs"],
                trazas=[dict(traza=c["res"]["traza"], lotes=c["res"]["lotes"], habitacional=round(100 * c["res"]["habitacional"] / b, 2),
                             vialidad=round(100 * c["res"]["vialidad"] / b, 2), puntaje=round(c["puntaje"], 2)) for c in sorted(corr, key=lambda s: -s["puntaje"])])
     json.dump(out, open(base + "_resumen.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)

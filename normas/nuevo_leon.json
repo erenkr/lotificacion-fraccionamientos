@@ -1,0 +1,304 @@
+{
+ "estado": "Nuevo Leon",
+ "clave": "nuevo_leon",
+ "tipo_omision": "urbanizacion_inmediata",
+ "ordenamientos": {
+  "LAHOTDUNL": {
+   "nombre": "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nuevo Leon",
+   "url": "https://www.hcnl.gob.mx/trabajo_legislativo/leyes/pdf/LEY%20DE%20ASENTAMIENTOS%20HUMANOS%20ORDENAMIENTO%20TERRITORIAL%20Y%20DESARROLLO%20URBANO%20PARA%20EL%20ESTADO%20DE%20NUEVO%20LEON.pdf",
+   "consulta": "2026-12-26",
+   "publicacion": "Periodico Oficial 146-III del 27 de noviembre de 2017; ultima reforma 9 de marzo de 2026",
+   "vigencia": "confirmada_en_fuente"
+  }
+ },
+ "equivalencia_motor": {
+  "local": "local",
+  "colectora": "colectora"
+ },
+ "no_computa_cesion": [
+  {
+   "valor": "Areas en canadas con periodo de retorno pluvial de 20 anos",
+   "articulo": "211",
+   "fuente": "LAHOTDUNL"
+  },
+  {
+   "valor": "Areas con restricciones federales o estatales",
+   "articulo": "211",
+   "fuente": "LAHOTDUNL"
+  },
+  {
+   "valor": "Cada area de cesion mide al menos 1,000 m2",
+   "articulo": "211",
+   "fuente": "LAHOTDUNL"
+  },
+  {
+   "valor": "Hasta 30 % de la cesion puede ir en camellones o rotondas de 4 m o mas en vias colectoras o menores",
+   "articulo": "210",
+   "fuente": "LAHOTDUNL"
+  },
+  {
+   "valor": "La cesion no se cubre en efectivo, salvo las excepciones de la ley",
+   "articulo": "210 y 212",
+   "fuente": "LAHOTDUNL"
+  }
+ ],
+ "tipos": {
+  "urbanizacion_inmediata": {
+   "nombre": "Habitacional unifamiliar de urbanizacion inmediata",
+   "cesion_pct": {
+    "valor": 17.0,
+    "articulo": "210 fr. I",
+    "fuente": "LAHOTDUNL",
+    "nota": "17 % del area vendible o 22 m2 de suelo por vivienda, lo que resulte mayor; 60 % para jardines, parques o plazas."
+   },
+   "base_cesion": {
+    "valor": "vendible",
+    "articulo": "210 fr. I",
+    "fuente": "LAHOTDUNL"
+   },
+   "lote_min_m2": {
+    "valor": 98.0,
+    "articulo": "213 frs. I y II",
+    "fuente": "LAHOTDUNL"
+   },
+   "frente_min_m": {
+    "valor": 7.0,
+    "articulo": "213 frs. I y II",
+    "fuente": "LAHOTDUNL"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fijan los planes municipales)"
+   },
+   "vialidades": {
+    "local": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "213 fr. VIII y 169 fr. VIII",
+      "fuente": "LAHOTDUNL",
+      "nota": "15 m con aceras de 3.50 m entre 101 y 200 viviendas por hectarea; 18 m con aceras de 5.00 m con 201 o mas."
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.5,
+      "articulo": "213 fr. VIII",
+      "fuente": "LAHOTDUNL"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "213 fr. VIII",
+      "fuente": "LAHOTDUNL"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.5,
+      "articulo": "213 fr. VIII",
+      "fuente": "LAHOTDUNL"
+     }
+    },
+    "colectora": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": 200.0,
+    "articulo": "169 fr. VIII",
+    "fuente": "LAHOTDUNL",
+    "nota": "doble sentido; 10 % de tolerancia"
+   },
+   "retorno": {
+    "valor": {
+     "diametro_m": 23.0
+    },
+    "articulo": "213 fr. VIII",
+    "fuente": "LAHOTDUNL",
+    "nota": "de paramento a paramento"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con tomas e hidrantes",
+     "Drenaje sanitario",
+     "Manejo integral de aguas pluviales",
+     "Red electrica subterranea",
+     "Alumbrado publico",
+     "Nomenclatura, senalizacion y mobiliario",
+     "Guarniciones y banquetas de concreto",
+     "Pavimentos",
+     "Gas donde haya abasto",
+     "Accesibilidad y bicicletas",
+     "Areas verdes y arbolado",
+     "Telefonia y television por cable subterraneas"
+    ],
+    "articulo": "208",
+    "fuente": "LAHOTDUNL"
+   },
+   "cesion_m2_por_vivienda": {
+    "valor": 22.0,
+    "articulo": "210 fr. I",
+    "fuente": "LAHOTDUNL"
+   }
+  },
+  "urbanizacion_progresiva": {
+   "nombre": "Habitacional de urbanizacion progresiva",
+   "cesion_pct": {
+    "valor": 17.0,
+    "articulo": "210 fr. I",
+    "fuente": "LAHOTDUNL",
+    "nota": "17 % del area vendible o 22 m2 de suelo por vivienda, lo que resulte mayor; 60 % para jardines, parques o plazas."
+   },
+   "base_cesion": {
+    "valor": "vendible",
+    "articulo": "210 fr. I",
+    "fuente": "LAHOTDUNL"
+   },
+   "lote_min_m2": {
+    "valor": 98.0,
+    "articulo": "217",
+    "fuente": "LAHOTDUNL"
+   },
+   "frente_min_m": {
+    "valor": 7.0,
+    "articulo": "217",
+    "fuente": "LAHOTDUNL"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fijan los planes municipales)"
+   },
+   "vialidades": {
+    "local": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "213 fr. VIII y 169 fr. VIII",
+      "fuente": "LAHOTDUNL",
+      "nota": "15 m con aceras de 3.50 m entre 101 y 200 viviendas por hectarea; 18 m con aceras de 5.00 m con 201 o mas."
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.5,
+      "articulo": "213 fr. VIII",
+      "fuente": "LAHOTDUNL"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "213 fr. VIII",
+      "fuente": "LAHOTDUNL"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.5,
+      "articulo": "213 fr. VIII",
+      "fuente": "LAHOTDUNL"
+     }
+    },
+    "colectora": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": 200.0,
+    "articulo": "169 fr. VIII",
+    "fuente": "LAHOTDUNL",
+    "nota": "doble sentido; 10 % de tolerancia"
+   },
+   "retorno": {
+    "valor": {
+     "diametro_m": 23.0
+    },
+    "articulo": "213 fr. VIII",
+    "fuente": "LAHOTDUNL",
+    "nota": "de paramento a paramento"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con tomas e hidrantes",
+     "Drenaje sanitario",
+     "Manejo integral de aguas pluviales",
+     "Red electrica subterranea",
+     "Alumbrado publico",
+     "Nomenclatura, senalizacion y mobiliario",
+     "Guarniciones y banquetas de concreto",
+     "Pavimentos",
+     "Gas donde haya abasto",
+     "Accesibilidad y bicicletas",
+     "Areas verdes y arbolado",
+     "Telefonia y television por cable subterraneas"
+    ],
+    "articulo": "208",
+    "fuente": "LAHOTDUNL"
+   },
+   "cesion_m2_por_vivienda": {
+    "valor": 22.0,
+    "articulo": "210 fr. I",
+    "fuente": "LAHOTDUNL"
+   }
+  }
+ },
+ "notas": [
+  "La ley clasifica los habitacionales en urbanizacion inmediata y progresiva (art. 206).",
+  "Plazo maximo de las obras: cinco anos desde la autorizacion (art. 208 fr. XIV)."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

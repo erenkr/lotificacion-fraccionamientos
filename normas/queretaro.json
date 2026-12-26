@@ -1,0 +1,454 @@
+{
+ "estado": "Queretaro",
+ "clave": "queretaro",
+ "tipo_omision": "popular",
+ "ordenamientos": {
+  "CUEQ": {
+   "nombre": "Codigo Urbano del Estado de Queretaro",
+   "url": "https://poderjudicialqro.gob.mx/biblio/leeDoc.php?cual=30333",
+   "consulta": "2026-12-26",
+   "vigencia": "no_confirmada",
+   "nota": "La copia consultada cita reformas hasta el Periodico Oficial del 21 de enero de 2019; confirmar reformas posteriores. La clasificacion de fraccionamientos esta en el articulo 139."
+  }
+ },
+ "equivalencia_motor": {
+  "local": "local",
+  "colectora": "primaria"
+ },
+ "no_computa_cesion": [
+  {
+   "valor": "Fallas geologicas, barrancas, servidumbres de paso, acueductos, rios, cuerpos de agua, canales y drenes",
+   "articulo": "156 fr. X",
+   "fuente": "CUEQ"
+  },
+  {
+   "valor": "Lineas de alta tension, pozos, tanques, ductos, bancos de materiales y derechos de via de carreteras y vias ferreas",
+   "articulo": "156 fr. X",
+   "fuente": "CUEQ"
+  },
+  {
+   "valor": "Zonas arqueologicas e historicas, areas ambientales decretadas y plantas de tratamiento",
+   "articulo": "156 fr. X",
+   "fuente": "CUEQ"
+  }
+ ],
+ "tipos": {
+  "popular": {
+   "nombre": "Habitacional popular",
+   "cesion_pct": {
+    "valor": 10.0,
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "Para equipamiento urbano; 4 % area verde y el resto plazas y otro equipamiento segun la densidad (fracs. V a VII). La vialidad publica se transmite aparte."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "superficie total del predio"
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fijan los programas de desarrollo urbano)"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 1.8,
+      "articulo": "152",
+      "fuente": "CUEQ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el arroyo se define por carga vehicular (art. 155))"
+     },
+     "banqueta_m": {
+      "valor": 1.2,
+      "articulo": "152",
+      "fuente": "CUEQ",
+      "nota": "minimo en las vialidades que no son primarias"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Despalme y trazo",
+     "Drenaje sanitario",
+     "Drenaje pluvial",
+     "Agua potable y tomas domiciliarias",
+     "Terracerias y pavimentos",
+     "Guarniciones",
+     "Pasos peatonales y rampas",
+     "Infraestructura ciclista",
+     "Electrificacion e iluminacion",
+     "Senalizacion y placas de nomenclatura",
+     "Areas verdes"
+    ],
+    "articulo": "161 y 163",
+    "fuente": "CUEQ"
+   }
+  },
+  "medio": {
+   "nombre": "Habitacional medio",
+   "cesion_pct": {
+    "valor": 10.0,
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "Para equipamiento urbano; 4 % area verde y el resto plazas y otro equipamiento segun la densidad (fracs. V a VII). La vialidad publica se transmite aparte."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "superficie total del predio"
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fijan los programas de desarrollo urbano)"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 1.8,
+      "articulo": "152",
+      "fuente": "CUEQ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el arroyo se define por carga vehicular (art. 155))"
+     },
+     "banqueta_m": {
+      "valor": 1.2,
+      "articulo": "152",
+      "fuente": "CUEQ",
+      "nota": "minimo en las vialidades que no son primarias"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Despalme y trazo",
+     "Drenaje sanitario",
+     "Drenaje pluvial",
+     "Agua potable y tomas domiciliarias",
+     "Terracerias y pavimentos",
+     "Guarniciones",
+     "Pasos peatonales y rampas",
+     "Infraestructura ciclista",
+     "Electrificacion e iluminacion",
+     "Senalizacion y placas de nomenclatura",
+     "Areas verdes"
+    ],
+    "articulo": "161 y 163",
+    "fuente": "CUEQ"
+   }
+  },
+  "residencial": {
+   "nombre": "Habitacional residencial",
+   "cesion_pct": {
+    "valor": 10.0,
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "Para equipamiento urbano; 4 % area verde y el resto plazas y otro equipamiento segun la densidad (fracs. V a VII). La vialidad publica se transmite aparte."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "superficie total del predio"
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fijan los programas de desarrollo urbano)"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 1.8,
+      "articulo": "152",
+      "fuente": "CUEQ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el arroyo se define por carga vehicular (art. 155))"
+     },
+     "banqueta_m": {
+      "valor": 1.2,
+      "articulo": "152",
+      "fuente": "CUEQ",
+      "nota": "minimo en las vialidades que no son primarias"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Despalme y trazo",
+     "Drenaje sanitario",
+     "Drenaje pluvial",
+     "Agua potable y tomas domiciliarias",
+     "Terracerias y pavimentos",
+     "Guarniciones",
+     "Pasos peatonales y rampas",
+     "Infraestructura ciclista",
+     "Electrificacion e iluminacion",
+     "Senalizacion y placas de nomenclatura",
+     "Areas verdes"
+    ],
+    "articulo": "161 y 163",
+    "fuente": "CUEQ"
+   }
+  },
+  "campestre": {
+   "nombre": "Habitacional campestre",
+   "cesion_pct": {
+    "valor": 10.0,
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "Para equipamiento urbano; 4 % area verde y el resto plazas y otro equipamiento segun la densidad (fracs. V a VII). La vialidad publica se transmite aparte."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "156",
+    "fuente": "CUEQ",
+    "nota": "superficie total del predio"
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el Codigo remite a los programas y al reglamento municipal)"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fijan los programas de desarrollo urbano)"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 1.8,
+      "articulo": "152",
+      "fuente": "CUEQ"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (el arroyo se define por carga vehicular (art. 155))"
+     },
+     "banqueta_m": {
+      "valor": 1.2,
+      "articulo": "152",
+      "fuente": "CUEQ",
+      "nota": "minimo en las vialidades que no son primarias"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Despalme y trazo",
+     "Drenaje sanitario",
+     "Drenaje pluvial",
+     "Agua potable y tomas domiciliarias",
+     "Terracerias y pavimentos",
+     "Guarniciones",
+     "Pasos peatonales y rampas",
+     "Infraestructura ciclista",
+     "Electrificacion e iluminacion",
+     "Senalizacion y placas de nomenclatura",
+     "Areas verdes"
+    ],
+    "articulo": "161 y 163",
+    "fuente": "CUEQ"
+   }
+  }
+ },
+ "notas": [
+  "El Codigo no fija lote ni frente minimos, densidades, secciones de arroyo, largo de calle cerrada ni retorno: estan en los programas y reglamentos municipales.",
+  "Al menos 70 % de plantas nativas en la superficie de equipamiento (art. 138 bis)."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

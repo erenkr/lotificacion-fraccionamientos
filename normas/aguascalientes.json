@@ -1,0 +1,613 @@
+{
+ "estado": "Aguascalientes",
+ "clave": "aguascalientes",
+ "tipo_omision": "popular",
+ "ordenamientos": {
+  "COTEDUVI": {
+   "nombre": "Codigo de Ordenamiento Territorial, Desarrollo Urbano y Vivienda para el Estado de Aguascalientes",
+   "url": "https://www.aguascalientes.gob.mx/seguot/prod/marcolegal/coteduyvi.pdf",
+   "consulta": "2026-12-26",
+   "vigencia": "no_confirmada",
+   "nota": "Copia del portal estatal impresa el 11/02/2016 con reformas citadas a junio de 2015: el Codigo se ha reformado despues. Usar solo como referencia hasta capturar el texto vigente."
+  }
+ },
+ "equivalencia_motor": {
+  "local": "local",
+  "colectora": "subcolectora"
+ },
+ "no_computa_cesion": [],
+ "tipos": {
+  "residencial": {
+   "nombre": "Habitacional urbano residencial",
+   "cesion_pct": {
+    "valor": 13.0,
+    "articulo": "362 fr. I",
+    "fuente": "COTEDUVI"
+   },
+   "base_cesion": {
+    "valor": "neta_urbanizada_sin_definicion_verificada",
+    "articulo": "362",
+    "fuente": "COTEDUVI",
+    "nota": "La ley dice superficie neta urbanizada; no se leyo su definicion, por lo que el programa aplica el porcentaje al area bruta (criterio conservador)."
+   },
+   "lote_min_m2": {
+    "valor": 300.0,
+    "articulo": "362 fr. I",
+    "fuente": "COTEDUVI"
+   },
+   "frente_min_m": {
+    "valor": 10.0,
+    "articulo": "362 fr. I",
+    "fuente": "COTEDUVI"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 27.0,
+      "articulo": "362 fr. I",
+      "fuente": "COTEDUVI",
+      "nota": "de paramento a paramento, con ciclovia"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "362 fr. I",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 21.0,
+      "articulo": "362 fr. I",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "362 fr. I",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 15.0,
+      "articulo": "362 fr. I",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.0,
+      "articulo": "362 fr. I",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 4.0,
+      "articulo": "366",
+      "fuente": "COTEDUVI",
+      "nota": "el lote queda a menos de 50 m de una calle vehicular"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley la fija como proporcion 1:3 respecto de la cabecera de manzana, no en metros)"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (radio minimo igual al doble del ancho de la vialidad mas la banqueta; no se capturo como valor fijo)"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable (y agua tratada si aplica)",
+     "Alcantarillado separado pluvial y sanitario",
+     "Red electrica subterranea",
+     "Alumbrado publico",
+     "Ductos de telefonia y datos",
+     "Guarniciones y banquetas de concreto hidraulico con accesos para personas con discapacidad",
+     "Pavimento de concreto hidraulico",
+     "Arbolado",
+     "Placas y senalamientos",
+     "Contenedores de limpia"
+    ],
+    "articulo": "365",
+    "fuente": "COTEDUVI",
+    "nota": "En interes social la pavimentacion puede ser progresiva (arts. 363 y 364)."
+   },
+   "cos": {
+    "valor": 0.8,
+    "articulo": "362 fr. I",
+    "fuente": "COTEDUVI"
+   },
+   "cus": {
+    "valor": 1.5,
+    "articulo": "362 fr. I",
+    "fuente": "COTEDUVI"
+   }
+  },
+  "medio": {
+   "nombre": "Habitacional urbano medio",
+   "cesion_pct": {
+    "valor": 15.0,
+    "articulo": "362 fr. II",
+    "fuente": "COTEDUVI"
+   },
+   "base_cesion": {
+    "valor": "neta_urbanizada_sin_definicion_verificada",
+    "articulo": "362",
+    "fuente": "COTEDUVI",
+    "nota": "La ley dice superficie neta urbanizada; no se leyo su definicion, por lo que el programa aplica el porcentaje al area bruta (criterio conservador)."
+   },
+   "lote_min_m2": {
+    "valor": 160.0,
+    "articulo": "362 fr. II",
+    "fuente": "COTEDUVI"
+   },
+   "frente_min_m": {
+    "valor": 8.0,
+    "articulo": "362 fr. II",
+    "fuente": "COTEDUVI"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 27.0,
+      "articulo": "362 fr. II",
+      "fuente": "COTEDUVI",
+      "nota": "de paramento a paramento, con ciclovia"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "362 fr. II",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 21.0,
+      "articulo": "362 fr. II",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 12.0,
+      "articulo": "362 fr. II",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.0,
+      "articulo": "362 fr. II",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 4.0,
+      "articulo": "366",
+      "fuente": "COTEDUVI",
+      "nota": "el lote queda a menos de 50 m de una calle vehicular"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley la fija como proporcion 1:3 respecto de la cabecera de manzana, no en metros)"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (radio minimo igual al doble del ancho de la vialidad mas la banqueta; no se capturo como valor fijo)"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable (y agua tratada si aplica)",
+     "Alcantarillado separado pluvial y sanitario",
+     "Red electrica subterranea",
+     "Alumbrado publico",
+     "Ductos de telefonia y datos",
+     "Guarniciones y banquetas de concreto hidraulico con accesos para personas con discapacidad",
+     "Pavimento de concreto hidraulico",
+     "Arbolado",
+     "Placas y senalamientos",
+     "Contenedores de limpia"
+    ],
+    "articulo": "365",
+    "fuente": "COTEDUVI",
+    "nota": "En interes social la pavimentacion puede ser progresiva (arts. 363 y 364)."
+   },
+   "cos": {
+    "valor": 0.85,
+    "articulo": "362 fr. II",
+    "fuente": "COTEDUVI"
+   },
+   "cus": {
+    "valor": 1.5,
+    "articulo": "362 fr. II",
+    "fuente": "COTEDUVI"
+   }
+  },
+  "popular": {
+   "nombre": "Habitacional urbano popular",
+   "cesion_pct": {
+    "valor": 15.0,
+    "articulo": "362 fr. III",
+    "fuente": "COTEDUVI"
+   },
+   "base_cesion": {
+    "valor": "neta_urbanizada_sin_definicion_verificada",
+    "articulo": "362",
+    "fuente": "COTEDUVI",
+    "nota": "La ley dice superficie neta urbanizada; no se leyo su definicion, por lo que el programa aplica el porcentaje al area bruta (criterio conservador)."
+   },
+   "lote_min_m2": {
+    "valor": 75.0,
+    "articulo": "362 fr. III",
+    "fuente": "COTEDUVI"
+   },
+   "frente_min_m": {
+    "valor": 5.0,
+    "articulo": "362 fr. III",
+    "fuente": "COTEDUVI"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 27.0,
+      "articulo": "362 fr. III",
+      "fuente": "COTEDUVI",
+      "nota": "de paramento a paramento, con ciclovia"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "362 fr. III",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 21.0,
+      "articulo": "362 fr. III",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 12.0,
+      "articulo": "362 fr. III",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.0,
+      "articulo": "362 fr. III",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 4.0,
+      "articulo": "366",
+      "fuente": "COTEDUVI",
+      "nota": "el lote queda a menos de 50 m de una calle vehicular"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley la fija como proporcion 1:3 respecto de la cabecera de manzana, no en metros)"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (radio minimo igual al doble del ancho de la vialidad mas la banqueta; no se capturo como valor fijo)"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable (y agua tratada si aplica)",
+     "Alcantarillado separado pluvial y sanitario",
+     "Red electrica subterranea",
+     "Alumbrado publico",
+     "Ductos de telefonia y datos",
+     "Guarniciones y banquetas de concreto hidraulico con accesos para personas con discapacidad",
+     "Pavimento de concreto hidraulico",
+     "Arbolado",
+     "Placas y senalamientos",
+     "Contenedores de limpia"
+    ],
+    "articulo": "365",
+    "fuente": "COTEDUVI",
+    "nota": "En interes social la pavimentacion puede ser progresiva (arts. 363 y 364)."
+   },
+   "cos": {
+    "valor": 0.85,
+    "articulo": "362 fr. III",
+    "fuente": "COTEDUVI"
+   },
+   "cus": {
+    "valor": 2.0,
+    "articulo": "362 fr. III",
+    "fuente": "COTEDUVI"
+   }
+  },
+  "interes_social": {
+   "nombre": "Habitacional urbano de interes social",
+   "cesion_pct": {
+    "valor": 15.0,
+    "articulo": "363 (remite al popular, 362 fr. III)",
+    "fuente": "COTEDUVI"
+   },
+   "base_cesion": {
+    "valor": "neta_urbanizada_sin_definicion_verificada",
+    "articulo": "362",
+    "fuente": "COTEDUVI",
+    "nota": "La ley dice superficie neta urbanizada; no se leyo su definicion, por lo que el programa aplica el porcentaje al area bruta (criterio conservador)."
+   },
+   "lote_min_m2": {
+    "valor": 75.0,
+    "articulo": "363 (remite al popular, 362 fr. III)",
+    "fuente": "COTEDUVI"
+   },
+   "frente_min_m": {
+    "valor": 5.0,
+    "articulo": "363 (remite al popular, 362 fr. III)",
+    "fuente": "COTEDUVI"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 27.0,
+      "articulo": "363 (remite al popular, 362 fr. III)",
+      "fuente": "COTEDUVI",
+      "nota": "de paramento a paramento, con ciclovia"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "363 (remite al popular, 362 fr. III)",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "subcolectora": {
+     "derecho_via_m": {
+      "valor": 21.0,
+      "articulo": "363 (remite al popular, 362 fr. III)",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "local": {
+     "derecho_via_m": {
+      "valor": 12.0,
+      "articulo": "363 (remite al popular, 362 fr. III)",
+      "fuente": "COTEDUVI"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 2.0,
+      "articulo": "363 (remite al popular, 362 fr. III)",
+      "fuente": "COTEDUVI"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 4.0,
+      "articulo": "366",
+      "fuente": "COTEDUVI",
+      "nota": "el lote queda a menos de 50 m de una calle vehicular"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley la fija como proporcion 1:3 respecto de la cabecera de manzana, no en metros)"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (radio minimo igual al doble del ancho de la vialidad mas la banqueta; no se capturo como valor fijo)"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable (y agua tratada si aplica)",
+     "Alcantarillado separado pluvial y sanitario",
+     "Red electrica subterranea",
+     "Alumbrado publico",
+     "Ductos de telefonia y datos",
+     "Guarniciones y banquetas de concreto hidraulico con accesos para personas con discapacidad",
+     "Pavimento de concreto hidraulico",
+     "Arbolado",
+     "Placas y senalamientos",
+     "Contenedores de limpia"
+    ],
+    "articulo": "365",
+    "fuente": "COTEDUVI",
+    "nota": "En interes social la pavimentacion puede ser progresiva (arts. 363 y 364)."
+   },
+   "cos": {
+    "valor": 0.85,
+    "articulo": "363 (remite al popular, 362 fr. III)",
+    "fuente": "COTEDUVI"
+   },
+   "cus": {
+    "valor": 2.0,
+    "articulo": "363 (remite al popular, 362 fr. III)",
+    "fuente": "COTEDUVI"
+   }
+  }
+ },
+ "notas": [
+  "No se localizo en los articulos leidos que superficies no cuentan como donacion.",
+  "El campestre es fraccionamiento especial (art. 371): 25 m de frente, 1,000 m2 y 10 % de donacion; no se capturo como tipo."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

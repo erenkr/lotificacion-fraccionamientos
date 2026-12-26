@@ -1,0 +1,797 @@
+{
+ "estado": "Nayarit",
+ "clave": "nayarit",
+ "tipo_omision": "interes_social",
+ "ordenamientos": {
+  "LFAUN": {
+   "nombre": "Ley de Fraccionamientos y Acciones de Urbanizacion del Estado de Nayarit",
+   "url": "https://sds.nayarit.gob.mx/Content/files/Transparencia/Normatividad/LEY_FRACC_ACCIONES_URBANIZACION_NAY.pdf",
+   "consulta": "2026-12-26",
+   "publicacion": "Periodico Oficial, 4 de abril de 2023; ultima reforma publicada el 8 de abril de 2024",
+   "vigencia": "confirmada_en_fuente",
+   "nota": "El reglamento de la ley (transitorio octavo) no se localizo: de el dependen las secciones viales."
+  }
+ },
+ "equivalencia_motor": {
+  "local": "secundaria",
+  "colectora": "primaria"
+ },
+ "no_computa_cesion": [
+  {
+   "valor": "Escurrimientos pluviales, zonas inundables, insalubres o pantanosas, grietas, cavernas, minas y fallas geologicas",
+   "articulo": "64",
+   "fuente": "LFAUN"
+  },
+  {
+   "valor": "Zonas de afectacion de depositos de combustible, lineas de alta tension, derechos federales o municipales, ductos de PEMEX e industrias contaminantes",
+   "articulo": "64",
+   "fuente": "LFAUN"
+  },
+  {
+   "valor": "Vias publicas, obras hidraulicas y sanitarias, camellones y banquetas se descuentan antes de calcular la donacion",
+   "articulo": "121 fr. II",
+   "fuente": "LFAUN"
+  }
+ ],
+ "tipos": {
+  "residencial": {
+   "nombre": "Habitacional residencial",
+   "cesion_pct": {
+    "valor": 10.0,
+    "articulo": "56",
+    "fuente": "LFAUN",
+    "nota": "Reparto: 60 % jardines, parques y plazas y 40 % equipamiento."
+   },
+   "base_cesion": {
+    "valor": "neta_sin_vialidad",
+    "articulo": "55 y 64",
+    "fuente": "LFAUN",
+    "nota": "Area neta = area total menos vialidades; las superficies no donables del articulo 64 tampoco entran al area neta. El articulo 121 fr. II descuenta ademas obras hidraulicas, camellones y banquetas."
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley da frente y fondo minimos; el programa usa frente por fondo)"
+   },
+   "frente_min_m": {
+    "valor": 15.0,
+    "articulo": "39",
+    "fuente": "LFAUN"
+   },
+   "densidad_max": {
+    "valor": 110,
+    "articulo": "39",
+    "fuente": "LFAUN",
+    "unidad": "hab/ha",
+    "minimo": 60
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite al reglamento, aun no localizado)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "66 fr. I inciso c",
+      "fuente": "LFAUN",
+      "nota": "acera minima incluyendo arborizacion"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 8.0,
+      "articulo": "66 fr. I inciso e",
+      "fuente": "LFAUN",
+      "nota": "entre paramentos; el andador cerrado no pasa de 30 m desde una vialidad primaria o secundaria"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con toma domiciliaria",
+     "Alcantarillado y descargas",
+     "Drenaje pluvial si la topografia lo pide",
+     "Electrificacion subterranea",
+     "Alumbrado publico con alimentacion subterranea",
+     "Ductos para telefono y television por cable",
+     "Guarniciones y banquetas de concreto",
+     "Pavimento",
+     "Placas de nomenclatura",
+     "Arbolado: al menos dos arboles por lote"
+    ],
+    "articulo": "77",
+    "fuente": "LFAUN"
+   },
+   "fondo_min_m": {
+    "valor": 35.0,
+    "articulo": "39",
+    "fuente": "LFAUN"
+   },
+   "cos": {
+    "valor": 0.6,
+    "articulo": "39",
+    "fuente": "LFAUN",
+    "nota": "ocupacion maxima del lote"
+   }
+  },
+  "medio": {
+   "nombre": "Habitacional medio",
+   "cesion_pct": {
+    "valor": 15.0,
+    "articulo": "57",
+    "fuente": "LFAUN",
+    "nota": "Reparto: 60 % jardines, parques y plazas y 40 % equipamiento."
+   },
+   "base_cesion": {
+    "valor": "neta_sin_vialidad",
+    "articulo": "55 y 64",
+    "fuente": "LFAUN",
+    "nota": "Area neta = area total menos vialidades; las superficies no donables del articulo 64 tampoco entran al area neta. El articulo 121 fr. II descuenta ademas obras hidraulicas, camellones y banquetas."
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley da frente y fondo minimos; el programa usa frente por fondo)"
+   },
+   "frente_min_m": {
+    "valor": 10.0,
+    "articulo": "40",
+    "fuente": "LFAUN"
+   },
+   "densidad_max": {
+    "valor": 150,
+    "articulo": "40",
+    "fuente": "LFAUN",
+    "unidad": "hab/ha",
+    "minimo": 100
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite al reglamento, aun no localizado)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "66 fr. I inciso c",
+      "fuente": "LFAUN",
+      "nota": "acera minima incluyendo arborizacion"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 8.0,
+      "articulo": "66 fr. I inciso e",
+      "fuente": "LFAUN",
+      "nota": "entre paramentos; el andador cerrado no pasa de 30 m desde una vialidad primaria o secundaria"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con toma domiciliaria",
+     "Alcantarillado y descargas",
+     "Drenaje pluvial si la topografia lo pide",
+     "Electrificacion subterranea",
+     "Alumbrado publico con alimentacion subterranea",
+     "Ductos para telefono y television por cable",
+     "Guarniciones y banquetas de concreto",
+     "Pavimento",
+     "Placas de nomenclatura",
+     "Arbolado: al menos dos arboles por lote"
+    ],
+    "articulo": "77",
+    "fuente": "LFAUN"
+   },
+   "fondo_min_m": {
+    "valor": 25.0,
+    "articulo": "40",
+    "fuente": "LFAUN"
+   },
+   "cos": {
+    "valor": 0.6,
+    "articulo": "40",
+    "fuente": "LFAUN",
+    "nota": "ocupacion maxima del lote"
+   }
+  },
+  "interes_social": {
+   "nombre": "Habitacional de interes social",
+   "cesion_pct": {
+    "valor": 15.0,
+    "articulo": "58",
+    "fuente": "LFAUN",
+    "nota": "Reparto: 40 % jardines, parques y plazas y 60 % equipamiento."
+   },
+   "base_cesion": {
+    "valor": "neta_sin_vialidad",
+    "articulo": "55 y 64",
+    "fuente": "LFAUN",
+    "nota": "Area neta = area total menos vialidades; las superficies no donables del articulo 64 tampoco entran al area neta. El articulo 121 fr. II descuenta ademas obras hidraulicas, camellones y banquetas."
+   },
+   "lote_min_m2": {
+    "valor": 90.0,
+    "articulo": "41",
+    "fuente": "LFAUN"
+   },
+   "frente_min_m": {
+    "valor": 6.0,
+    "articulo": "41",
+    "fuente": "LFAUN"
+   },
+   "densidad_max": {
+    "valor": 300,
+    "articulo": "41",
+    "fuente": "LFAUN",
+    "unidad": "hab/ha",
+    "minimo": 150
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite al reglamento, aun no localizado)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "66 fr. I inciso c",
+      "fuente": "LFAUN",
+      "nota": "acera minima incluyendo arborizacion"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 8.0,
+      "articulo": "66 fr. I inciso e",
+      "fuente": "LFAUN",
+      "nota": "entre paramentos; el andador cerrado no pasa de 30 m desde una vialidad primaria o secundaria"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con toma domiciliaria",
+     "Alcantarillado y descargas",
+     "Drenaje pluvial si la topografia lo pide",
+     "Electrificacion subterranea",
+     "Alumbrado publico con alimentacion subterranea",
+     "Ductos para telefono y television por cable",
+     "Guarniciones y banquetas de concreto",
+     "Pavimento",
+     "Placas de nomenclatura",
+     "Arbolado: al menos dos arboles por lote"
+    ],
+    "articulo": "77",
+    "fuente": "LFAUN"
+   },
+   "fondo_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   }
+  },
+  "popular": {
+   "nombre": "Habitacional popular",
+   "cesion_pct": {
+    "valor": 15.0,
+    "articulo": "58",
+    "fuente": "LFAUN",
+    "nota": "Reparto: 40 % jardines, parques y plazas y 60 % equipamiento."
+   },
+   "base_cesion": {
+    "valor": "neta_sin_vialidad",
+    "articulo": "55 y 64",
+    "fuente": "LFAUN",
+    "nota": "Area neta = area total menos vialidades; las superficies no donables del articulo 64 tampoco entran al area neta. El articulo 121 fr. II descuenta ademas obras hidraulicas, camellones y banquetas."
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley da frente y fondo minimos; el programa usa frente por fondo)"
+   },
+   "frente_min_m": {
+    "valor": 7.0,
+    "articulo": "42",
+    "fuente": "LFAUN"
+   },
+   "densidad_max": {
+    "valor": 300,
+    "articulo": "42",
+    "fuente": "LFAUN",
+    "unidad": "hab/ha",
+    "minimo": 150
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite al reglamento, aun no localizado)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "66 fr. I inciso c",
+      "fuente": "LFAUN",
+      "nota": "acera minima incluyendo arborizacion"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 8.0,
+      "articulo": "66 fr. I inciso e",
+      "fuente": "LFAUN",
+      "nota": "entre paramentos; el andador cerrado no pasa de 30 m desde una vialidad primaria o secundaria"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable con toma domiciliaria",
+     "Alcantarillado y descargas",
+     "Drenaje pluvial si la topografia lo pide",
+     "Electrificacion subterranea",
+     "Alumbrado publico con alimentacion subterranea",
+     "Ductos para telefono y television por cable",
+     "Guarniciones y banquetas de concreto",
+     "Pavimento",
+     "Placas de nomenclatura",
+     "Arbolado: al menos dos arboles por lote"
+    ],
+    "articulo": "77",
+    "fuente": "LFAUN"
+   },
+   "fondo_min_m": {
+    "valor": 18.0,
+    "articulo": "42",
+    "fuente": "LFAUN"
+   },
+   "cos": {
+    "valor": 0.75,
+    "articulo": "42",
+    "fuente": "LFAUN",
+    "nota": "ocupacion maxima del lote"
+   }
+  },
+  "campestre": {
+   "nombre": "Habitacional campestre",
+   "cesion_pct": {
+    "valor": 5.0,
+    "articulo": "59",
+    "fuente": "LFAUN",
+    "nota": "Reparto: 80 % jardines, parques y plazas y 20 % equipamiento."
+   },
+   "base_cesion": {
+    "valor": "neta_sin_vialidad",
+    "articulo": "55 y 64",
+    "fuente": "LFAUN",
+    "nota": "Area neta = area total menos vialidades; las superficies no donables del articulo 64 tampoco entran al area neta. El articulo 121 fr. II descuenta ademas obras hidraulicas, camellones y banquetas."
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley da frente y fondo minimos; el programa usa frente por fondo)"
+   },
+   "frente_min_m": {
+    "valor": 20.0,
+    "articulo": "46",
+    "fuente": "LFAUN"
+   },
+   "densidad_max": {
+    "valor": 50,
+    "articulo": "46",
+    "fuente": "LFAUN",
+    "unidad": "hab/ha"
+   },
+   "vialidades": {
+    "primaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley remite al reglamento, aun no localizado)"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "secundaria": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "tranquilizada": {
+     "derecho_via_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": 3.0,
+      "articulo": "66 fr. I inciso c",
+      "fuente": "LFAUN",
+      "nota": "acera minima incluyendo arborizacion"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 8.0,
+      "articulo": "66 fr. I inciso e",
+      "fuente": "LFAUN",
+      "nota": "entre paramentos; el andador cerrado no pasa de 30 m desde una vialidad primaria o secundaria"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "obras_minimas": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (el articulo 77 lista las obras del habitacional urbano; el campestre no tiene lista propia)"
+   },
+   "fondo_min_m": {
+    "valor": 50.0,
+    "articulo": "46",
+    "fuente": "LFAUN"
+   },
+   "cos": {
+    "valor": 0.5,
+    "articulo": "46",
+    "fuente": "LFAUN",
+    "nota": "ocupacion maxima del lote"
+   }
+  }
+ },
+ "notas": [
+  "La ley no fija largo maximo de calle cerrada ni dimension del retorno.",
+  "Interes social: hasta 50 % de la superficie vendible puede ser multifamiliar y 15 % comercial (art. 41).",
+  "Restricciones de construccion del residencial: 7 m en avenida y calle primaria, 5 m en secundaria y terciaria, 4 m en calle cerrada (art. 39)."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

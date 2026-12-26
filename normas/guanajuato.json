@@ -1,0 +1,460 @@
+{
+ "estado": "Guanajuato",
+ "clave": "guanajuato",
+ "tipo_omision": "popular_o_interes_social",
+ "ordenamientos": {
+  "CTG": {
+   "nombre": "Codigo Territorial para el Estado y los Municipios de Guanajuato",
+   "url": "https://congreso-gto.s3.amazonaws.com/uploads/reforma/pdf/3717/d408088a-d425-49ce-bd8e-c9c455e4df2a.pdf",
+   "url_alterna": "https://leyes-mx.com/codigo_territorial_para_el_estado_y_los_municipios_guanajuato/416.htm",
+   "consulta": "2026-12-26",
+   "publicacion": "ultima reforma citada: Periodico Oficial 105, tercera parte, 27 de mayo de 2026",
+   "vigencia": "confirmada_en_fuente"
+  }
+ },
+ "equivalencia_motor": {
+  "local": "calle",
+  "colectora": "colectora"
+ },
+ "no_computa_cesion": [
+  {
+   "valor": "Areas residuales, inundables, de riesgo o con topografia que dificulte su aprovechamiento",
+   "articulo": "419",
+   "fuente": "CTG"
+  },
+  {
+   "valor": "Las areas verdes van en una sola porcion, salvo que no sea viable",
+   "articulo": "419",
+   "fuente": "CTG"
+  },
+  {
+   "valor": "Las afectaciones por equipamiento o vialidades del programa municipal pueden contar como donacion; no las restricciones federales",
+   "articulo": "445",
+   "fuente": "CTG"
+  }
+ ],
+ "tipos": {
+  "popular_o_interes_social": {
+   "nombre": "Habitacional popular o de interes social",
+   "cesion_pct": {
+    "valor": 12.0,
+    "articulo": "416 fr. I",
+    "fuente": "CTG",
+    "nota": "El ayuntamiento destina hasta 50 % a equipamiento y el resto a areas verdes (art. 417)."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "416",
+    "fuente": "CTG",
+    "nota": "superficie total del proyecto autorizado"
+   },
+   "lote_min_m2": {
+    "valor": 105.0,
+    "articulo": "405",
+    "fuente": "CTG",
+    "nota": "lote unifamiliar; los reglamentos municipales pueden pedir mas, nunca menos"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (lo fija el reglamento municipal)"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 15.0,
+      "articulo": "297",
+      "fuente": "CTG",
+      "nota": "de 15 a menos de 20 m entre alineamientos"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija el reglamento municipal (art. 298))"
+     }
+    },
+    "calle": {
+     "derecho_via_m": {
+      "valor": 11.0,
+      "articulo": "297",
+      "fuente": "CTG",
+      "nota": "de 11 a menos de 15 m entre alineamientos"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija el reglamento municipal (art. 298))"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "297 fr. VI",
+      "fuente": "CTG",
+      "nota": "un solo acceso con retorno vehicular"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 5.0,
+      "articulo": "297",
+      "fuente": "CTG"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley pide retorno vehicular sin fijar su dimension)"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable",
+     "Drenaje y alcantarillado sanitario y pluvial",
+     "Captacion, tratamiento y reutilizacion de agua",
+     "Energia electrica y alumbrado",
+     "Areas verdes forestadas",
+     "Vialidades"
+    ],
+    "articulo": "410",
+    "fuente": "CTG",
+    "nota": "Urbanizacion progresiva (solo popular o de interes social con organismo publico): agua, drenaje y alcantarillado (arts. 424 y 425)."
+   }
+  },
+  "residencial": {
+   "nombre": "Habitacional residencial",
+   "cesion_pct": {
+    "valor": 12.0,
+    "articulo": "416 fr. I",
+    "fuente": "CTG",
+    "nota": "El ayuntamiento destina hasta 50 % a equipamiento y el resto a areas verdes (art. 417)."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "416",
+    "fuente": "CTG",
+    "nota": "superficie total del proyecto autorizado"
+   },
+   "lote_min_m2": {
+    "valor": 105.0,
+    "articulo": "405",
+    "fuente": "CTG",
+    "nota": "lote unifamiliar; los reglamentos municipales pueden pedir mas, nunca menos"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (lo fija el reglamento municipal)"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 15.0,
+      "articulo": "297",
+      "fuente": "CTG",
+      "nota": "de 15 a menos de 20 m entre alineamientos"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija el reglamento municipal (art. 298))"
+     }
+    },
+    "calle": {
+     "derecho_via_m": {
+      "valor": 11.0,
+      "articulo": "297",
+      "fuente": "CTG",
+      "nota": "de 11 a menos de 15 m entre alineamientos"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija el reglamento municipal (art. 298))"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "297 fr. VI",
+      "fuente": "CTG",
+      "nota": "un solo acceso con retorno vehicular"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 5.0,
+      "articulo": "297",
+      "fuente": "CTG"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley pide retorno vehicular sin fijar su dimension)"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable",
+     "Drenaje y alcantarillado sanitario y pluvial",
+     "Captacion, tratamiento y reutilizacion de agua",
+     "Energia electrica y alumbrado",
+     "Areas verdes forestadas",
+     "Vialidades"
+    ],
+    "articulo": "410",
+    "fuente": "CTG",
+    "nota": "Urbanizacion progresiva (solo popular o de interes social con organismo publico): agua, drenaje y alcantarillado (arts. 424 y 425)."
+   }
+  },
+  "campestre": {
+   "nombre": "Habitacional campestre",
+   "cesion_pct": {
+    "valor": 5.0,
+    "articulo": "416 fr. III",
+    "fuente": "CTG",
+    "nota": "El ayuntamiento destina hasta 50 % a equipamiento y el resto a areas verdes (art. 417)."
+   },
+   "base_cesion": {
+    "valor": "bruta",
+    "articulo": "416",
+    "fuente": "CTG",
+    "nota": "superficie total del proyecto autorizado"
+   },
+   "lote_min_m2": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (lo fija el reglamento municipal)"
+   },
+   "frente_min_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (lo fija el reglamento municipal)"
+   },
+   "densidad_max": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "vialidades": {
+    "colectora": {
+     "derecho_via_m": {
+      "valor": 15.0,
+      "articulo": "297",
+      "fuente": "CTG",
+      "nota": "de 15 a menos de 20 m entre alineamientos"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija el reglamento municipal (art. 298))"
+     }
+    },
+    "calle": {
+     "derecho_via_m": {
+      "valor": 11.0,
+      "articulo": "297",
+      "fuente": "CTG",
+      "nota": "de 11 a menos de 15 m entre alineamientos"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente (la fija el reglamento municipal (art. 298))"
+     }
+    },
+    "cerrada": {
+     "derecho_via_m": {
+      "valor": 13.0,
+      "articulo": "297 fr. VI",
+      "fuente": "CTG",
+      "nota": "un solo acceso con retorno vehicular"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    },
+    "andador": {
+     "derecho_via_m": {
+      "valor": 5.0,
+      "articulo": "297",
+      "fuente": "CTG"
+     },
+     "arroyo_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     },
+     "banqueta_m": {
+      "valor": null,
+      "articulo": null,
+      "fuente": null,
+      "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+     }
+    }
+   },
+   "cerrada_max_m": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente"
+   },
+   "retorno": {
+    "valor": null,
+    "articulo": null,
+    "fuente": null,
+    "nota": "sin fuente verificada: capturar del ordenamiento vigente (la ley pide retorno vehicular sin fijar su dimension)"
+   },
+   "obras_minimas": {
+    "valor": [
+     "Agua potable",
+     "Drenaje y alcantarillado sanitario y pluvial",
+     "Captacion, tratamiento y reutilizacion de agua",
+     "Energia electrica y alumbrado",
+     "Areas verdes forestadas",
+     "Vialidades"
+    ],
+    "articulo": "410",
+    "fuente": "CTG",
+    "nota": "Urbanizacion progresiva (solo popular o de interes social con organismo publico): agua, drenaje y alcantarillado (arts. 424 y 425)."
+   }
+  }
+ },
+ "notas": [
+  "Clasificacion en populares, de interes social, residenciales y campestres (art. 402).",
+  "En condominio habitacional la donacion no baja de 4 % de la superficie total (art. 416 fr. II)."
+ ],
+ "advertencia": "Dato de referencia para anteproyecto. Los reglamentos y programas municipales pueden ser mas estrictos y la ley pudo reformarse despues de la consulta: confirmar el texto vigente y la norma municipal antes de cualquier tramite."
+}

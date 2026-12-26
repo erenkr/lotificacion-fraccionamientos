@@ -275,50 +275,83 @@ def m_pluvial(E, Q, nodos, segs, ady, ruta):
 
 
 def m_electrica(E, Q, nodos, segs, R, ruta):
+    Q = PL._qre(Q)
     d = doc_nuevo("RED ELECTRICA: MEDIA TENSION, BAJA TENSION Y ALUMBRADO PUBLICO", E["P"]["proyecto"])
-    dem = R["total"] * Q["kva_viv"]
-    lmt = sum(segs[i]["long"] for i in R["mt"])
+    dem = R["dem"]
+    lmt = R["lmt"]
+    sen = math.sqrt(max(0.0, 1 - Q["fp"] ** 2))
     h1(d, "1. Objeto")
-    par(d, "Justificar la demanda, el numero y la capacidad de transformadores, los circuitos de baja tension y el alumbrado publico, dibujados en los planos MT-01, BT-01 y AL-01.")
+    par(d, "Justificar la demanda, el numero y la capacidad de transformadores, el reparto de fases, los circuitos de baja tension y el alumbrado publico, dibujados en los planos MT-01, BT-01 y AL-01.")
     h1(d, "2. Criterios y referencias")
     vin(d, ["Especificaciones de materiales y obra civil: criterios de proyecto editables, a cotejar con la factibilidad de CFE (transformador pedestal monofasico clase 25 kV, "
-            "conductor de aluminio XLP 1/0 en ducto PAD, registros de media y baja tension, luminaria LED de 60 W en poste de 7 m).",
-            "Toda la red es subterranea y corre por vialidad. Los transformadores y registros van en banqueta, en el lindero entre dos lotes. Solo la acometida llega al frente del lote.",
-            "Caida de tension maxima en baja tension: %.1f %%. Carga maxima de transformador: %d %% de su capacidad." % (Q["dv_max"], round(100 * Q["carga_trafo"]))])
+            "conductor de aluminio XLP 1/0 en ducto PAD, registros de media y baja tension, luminaria LED de %d W en poste de 7 m)." % Q["w_lum"],
+            "Toda la red es subterranea y corre por vialidad o banqueta; ninguna linea pasa sobre un lote. Los transformadores y registros van en banqueta, en el lindero entre dos lotes. Solo la acometida llega al frente del lote.",
+            "Caida de tension maxima en baja tension: %.1f %%. Carga maxima de transformador: %d %% de su capacidad." % (Q["dv_max"], round(100 * Q["carga_trafo"])),
+            "Caida de tension con R cos fi + X sen fi: factor de potencia %.2f y reactancia de baja tension de %.2f ohm/km (parametros declarados, editables en la hoja ELECTRICO del Excel)." % (Q["fp"], Q["x_bt"]),
+            "Capacidad de conduccion de los conductores: " + PL.NOM_AMP + ".",
+            "Factor de coincidencia: " + Q["coinc_fuente"] + "."])
     h1(d, "3. Demanda y transformadores")
-    tabla(d, ["Concepto", "Valor", "Unidad"], [["Viviendas (incluye equivalentes)", float(R["total"]), "viv"], ["Demanda por vivienda", float(Q["kva_viv"]), "kVA"], ["Demanda total", float(dem), "kVA"],
-          ["Capacidad por transformador", float(Q["kva_trafo"]), "kVA"], ["Transformadores", len(R["tr"]), "pieza"], ["Capacidad instalada", float(len(R["tr"]) * Q["kva_trafo"]), "kVA"]], [3.6, 1.4, 1.5], tam=9)
+    par(d, "Demanda de cada transformador = viviendas x kVA por vivienda x factor de coincidencia (segun el numero de viviendas que alimenta) + alumbrado que alimenta. "
+           "La capacidad es la menor de la serie %s kVA que no rebasa la carga maxima. El comercio se toma sin coincidencia." % ", ".join(format(k, "g") for k in sorted(Q["kvas_trafo"])))
+    tabla(d, ["Viviendas desde", "Factor de coincidencia"], [[int(n0), float(f_)] for n0, f_ in sorted(Q["coinc"])], [2.0, 2.0], tam=9)
+    if all(abs(f_ - 1.0) < 1e-9 for _, f_ in Q["coinc"]):
+        par(d, "La tabla de coincidencia esta en 1.00 (sin reduccion) porque no se encontro una fuente publica verificable; se debe capturar la de la factibilidad o de las bases de diseno de CFE.")
+    tabla(d, ["Concepto", "Valor", "Unidad"], [["Viviendas (incluye equivalentes)", float(R["total"]), "viv"], ["Demanda por vivienda", float(Q["kva_viv"]), "kVA"],
+          ["Demanda de alumbrado", float(sum(t.get("kva_al", 0.0) for t in R["tr"])), "kVA"], ["Demanda total coincidente", float(dem), "kVA"],
+          ["Transformadores", len(R["tr"]), "pieza"], ["Capacidad instalada", float(sum(t["kva"] for t in R["tr"])), "kVA"]], [3.6, 1.4, 1.5], tam=9)
     par(d, "Los lotes se agrupan por calle y cadenamiento; cada grupo tiene su transformador en la banqueta de esa misma calle.")
-    tabla(d, ["Transf.", "Calle", "Viviendas", "Demanda (kVA)", "Capacidad (kVA)", "Carga (%)"],
-          [["T-%02d" % (j + 1), t.get("calle") or "comercio", float(t["viv"]), float(t["viv"] * Q["kva_viv"]), float(Q["kva_trafo"]), float(100 * t["viv"] * Q["kva_viv"] / Q["kva_trafo"])] for j, t in enumerate(R["tr"])],
-          [0.7, 1.7, 0.9, 1.1, 1.1, 0.9], tam=8)
-    h1(d, "4. Media tension")
-    imt = dem / (math.sqrt(3) * 23.0)
-    dvmt = 100 * math.sqrt(3) * imt * (0.69 * 0.9 + 0.17 * 0.436) * (lmt / 1000) / 23000
-    par(d, "Sistema subterraneo de 200 A a 23 kV con conductor de aluminio XLP calibre 1/0. El troncal se calcula como trifasico balanceado; los transformadores son monofasicos y deben repartirse entre las tres fases, reparto que este anteproyecto todavia no asigna. Corriente con la demanda total: I = S / (1.732 x V) = %.2f A, muy por debajo de la capacidad del sistema. "
-           "Caida de tension tomando toda la longitud de la red (%s m) como si fuera un solo alimentador: %.3f %%." % (imt, format(lmt, ",.2f"), dvmt))
+    tabla(d, ["Transf.", "Calle", "Viviendas", "F. coinc.", "Alumb. (kVA)", "Demanda (kVA)", "Capac. (kVA)", "Carga (%)", "Fase"],
+          [["T-%02d" % (j + 1), t.get("calle") or "comercio", float(t["viv"]), float(t["fc"]), float(t.get("kva_al", 0.0)), float(t["dem"]), float(t["kva"]), float(100 * t["dem"] / t["kva"]), t["fase"]]
+           for j, t in enumerate(R["tr"])], [0.6, 1.3, 0.75, 0.6, 0.7, 0.8, 0.7, 0.65, 0.45], tam=7)
+    h1(d, "4. Media tension y balance de fases")
+    vln = Q["kv_mt"] / math.sqrt(3)
+    imt = dem / (math.sqrt(3) * Q["kv_mt"])
+    dvmt = 100 * math.sqrt(3) * imt * (Q["r_mt"] * Q["fp"] + Q["x_mt"] * sen) * (lmt / 1000) / (Q["kv_mt"] * 1000)
+    par(d, "Sistema subterraneo de 200 A a %s kV con conductor de aluminio XLP calibre 1/0. La linea corre por la banqueta, cruza el arroyo solo en los cruceros y llega hasta cada transformador "
+           "(longitud dibujada, con cruces y derivaciones: %s m). Corriente con la demanda total: I = S / (1.732 x V) = %.2f A, muy por debajo de la capacidad del sistema. "
+           "Caida de tension tomando toda la longitud de la red como si fuera un solo alimentador: %.3f %%." % (format(Q["kv_mt"], "g"), format(lmt, ",.2f"), imt, dvmt))
+    par(d, "Cada transformador monofasico se conecta a una fase. El reparto asigna primero los de mayor demanda, siempre a la fase menos cargada:")
+    tabla(d, ["Fase", "Transformadores", "Carga (kVA)", "Corriente (A)"],
+          [[f_, sum(1 for t in R["tr"] if t["fase"] == f_), float(R["fases"][f_]), float(R["fases"][f_] / vln)] for f_ in "ABC"], [1.0, 1.5, 1.5, 1.5], tam=9)
+    par(d, "Desbalance entre fases, (maxima - minima) / promedio: %.2f %%. Transformadores sin conexion a la linea: %d." % (R["desb"], R["mt_sin"]))
     par(d, "La red es radial por la avenida, con derivaciones a cada calle cerrada. Los transformadores se especifican para operacion en anillo, pero el cierre del anillo requiere un segundo punto de alimentacion de CFE.")
     h1(d, "5. Baja tension")
     par(d, "Circuitos monofasicos 240/120 V por los dos paramentos de la calle. Cada circuito sale del transformador en dos ramales; se revisa el mas cargado con la carga repartida: "
-           "caida (%) = 100 x 2 x I x R x Leq / 240, con I = lotes x kVA x 1000 / 240 y Leq = la mitad del largo del ramal mas el cruce de calle.")
+           "caida (%%) = 100 x 2 x I x (R cos fi + X sen fi) x Leq / 1000 / V, con I = lotes x kVA x factor de coincidencia x 1000 / V, V = %d V, cos fi = %.2f, X = %.2f ohm/km "
+           "y Leq = la mitad del largo del ramal mas el cruce de calle. La corriente maxima de cada circuito se compara con la capacidad de conduccion del conductor." % (Q["v_bt"], Q["fp"], Q["x_bt"]))
     cir = [b for b in R["bt"] if not b.get("liga")]
-    tabla(d, ["Circuito", "Transf.", "Calle", "Lotes", "L equiv. (m)", "I (A)", "Conductor", "Caida (%)"],
-          [["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"], int(b["lotes"]), float(b["leq"]), float(b["amp"]), b["cable"], float(b["dv"])] for i, b in enumerate(cir)],
-          [0.65, 0.6, 1.3, 0.5, 0.8, 0.6, 1.3, 0.7], tam=7)
-    par(d, "Caida maxima: %.2f %%. Circuitos que rebasan el limite: %d. Registros de baja tension: %d (uno por cada cuatro lotes, aproximadamente)." % (
-        max([b["dv"] for b in cir] or [0]), sum(1 for b in cir if b["dv"] > Q["dv_max"]), len(R["reg"])))
+    ok = lambda b: b["dv"] <= Q["dv_max"] and b.get("imax", 0) <= b.get("cap", 1e9)
+    tabla(d, ["Circuito", "Transf.", "Calle", "Lotes", "L equiv. (m)", "I (A)", "Conductor", "Caida (%)", "Estatus"],
+          [["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"], int(b["lotes"]), float(b["leq"]), float(b["amp"]), b["cable"], float(b["dv"]), "CUMPLE" if ok(b) else "REVISAR"] for i, b in enumerate(cir)],
+          [0.6, 0.55, 1.15, 0.45, 0.75, 0.6, 1.2, 0.6, 0.7], tam=7)
+    par(d, "Caida maxima: %.2f %%. Circuitos que no cumplen: %d." % (max([b["dv"] for b in cir] or [0]), sum(1 for b in cir if not ok(b))))
+    par(d, "Registros de baja tension: %d, cada uno en el lindero entre dos lotes. Acometidas por registro: maximo real %d, permitido %d. Acometida mas larga: %.2f m, maximo permitido %s m. "
+           "Registros o acometidas fuera de limite: %d." % (len(R["reg"]), R["acom_reg_max"], Q["max_acom_reg"], R["acom_long_max"], format(Q["long_acom_max"], "g"), R["acom_fuera"]))
     h1(d, "6. Alumbrado publico")
     nl = len(R["lum"])
-    il = Q["w_lum"] / 220.0
-    r6 = 2.16  # ohm/km, aluminio calibre 6 AWG
-    n_c = next((n for n in range(30, 3, -1) if 100 * 2 * (n * il) * r6 * (n * Q["sep_lum"] / 2 / 1000) / 220 <= 3.0), 4)
-    par(d, "Luminarias LED de %d W a 220 V en poste metalico de 7 m, a no mas de %.0f m entre si, en todas las calles." % (Q["w_lum"], Q["sep_lum"]))
+    il = Q["w_lum"] / Q["fp"] / Q["v_al"]
+    par(d, "Luminarias LED de %d W a %d V (dos fases del secundario) en poste metalico de 7 m, en todas las calles. El poste se coloca en el lindero entre dos lotes; "
+           "separacion maxima de proyecto %.0f m, separacion maxima real %.2f m." % (Q["w_lum"], Q["v_al"], Q["sep_lum"], R["sep_real"]))
+    par(d, "Cada calle es un circuito con su control y medicion en murete junto al transformador que lo alimenta; su carga esta sumada a la demanda de ese transformador. "
+           "Caida (%) = 100 x 2 x i x (R cos fi + X sen fi) x (luminarias x alimentador + momento del ramal mas cargado) / 1000 / V, con i = W / (fp x V) por luminaria.")
     tabla(d, ["Concepto", "Valor", "Unidad"], [["Luminarias", nl, "pieza"], ["Carga instalada", float(nl * Q["w_lum"] / 1000), "kW"], ["Corriente por luminaria", float(il), "A"],
-          ["Luminarias maximas por circuito (caida de 3 % con Al XLP calibre 6)", n_c, "pieza"], ["Circuitos de alumbrado necesarios", math.ceil(nl / n_c), "circuito"]], [3.9, 1.1, 1.5], tam=9)
+          ["Circuitos de alumbrado", len(R["al"]), "circuito"], ["Caida de tension maxima", float(max([a_["dv"] for a_ in R["al"]] or [0])), "%"],
+          ["Caida de tension admisible", float(Q["dv_al_max"]), "%"]], [3.9, 1.1, 1.5], tam=9)
+    tabla(d, ["Circuito", "Calle", "Transf.", "Lumin.", "Aliment. (m)", "Momento (lum x m)", "I (A)", "Conductor", "Caida (%)", "Estatus"],
+          [["AL-%02d" % (i + 1), a_["calle"], "T-%02d" % (a_["tr"] + 1), int(a_["n"]), float(a_["l0"]), float(a_["mom"]), float(a_["amp"]), a_["cable"], float(a_["dv"]),
+            "CUMPLE" if a_["dv"] <= Q["dv_al_max"] and a_["amp"] <= a_["cap"] else "REVISAR"] for i, a_ in enumerate(R["al"])], [0.55, 1.05, 0.5, 0.5, 0.65, 0.8, 0.5, 0.95, 0.55, 0.65], tam=7)
+    h1(d, "7. Estudios que faltan (no calculados en este anteproyecto)")
+    vin(d, ["Corto circuito: no se calcula; requiere la potencia de corto circuito en el punto de conexion, que entrega CFE.",
+            "Coordinacion de protecciones (fusibles de media tension, protecciones de baja tension y del alumbrado): no se calcula.",
+            "Sistema de tierras: no se calcula; requiere la medicion de la resistividad del terreno.",
+            "Estudio fotometrico del alumbrado (niveles de iluminacion y uniformidad): no se calcula; la separacion de postes es un criterio de proyecto.",
+            "Carga y tension del comercio: se tomo como vivienda equivalente en transformador monofasico; el servicio comercial puede requerir transformador trifasico."])
     supuestos(d, ["Demanda de %.1f kVA por vivienda: no viene en los planos de referencia; la fija CFE en las bases de diseno." % Q["kva_viv"],
+                  "Tabla de factores de coincidencia: " + Q["coinc_fuente"] + ".",
                   "Punto de conexion y disponibilidad de carga en media tension: falta la factibilidad de CFE.",
-                  "Resistencias de conductor tomadas de valores tipicos; se confirman con la ficha del fabricante.",
-                  "Faltan el calculo de corto circuito, la coordinacion de protecciones, el sistema de tierras y el estudio fotometrico del alumbrado.",
+                  "Factor de potencia de %.2f, resistencias y reactancias de conductor: valores tipicos sin fuente verificada; se confirman con la ficha del fabricante." % Q["fp"],
+                  "Maximo de %d acometidas por registro y %s m de acometida: criterios de proyecto; confirmar con CFE." % (Q["max_acom_reg"], format(Q["long_acom_max"], "g")),
+                  "Alumbrado alimentado de los transformadores de la red con servicio medido: confirmar con CFE y con el municipio si exigen transformador o circuito exclusivo.",
                   "El proyecto electrico debe firmarlo una unidad de verificacion o perito autorizado; esta memoria es de anteproyecto."])
     firmas(d); d.save(ruta)
 

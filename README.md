@@ -14,6 +14,10 @@ Resultado sobre el predio de muestra incluido en `ejemplos/predio_ejemplo.dxf` (
 
 ![Red de baja tensión del predio de ejemplo](docs/baja_tension.jpg)
 
+![Drenaje sanitario del predio de ejemplo](docs/drenaje.jpg)
+
+![Rasantes del predio de ejemplo](docs/rasantes.jpg)
+
 ## Aviso
 
 Esto es una herramienta de **anteproyecto**. Los resultados son un punto de partida y deben ser revisados, corregidos y firmados por los profesionales responsables antes de cualquier trámite u obra. En particular:
@@ -21,8 +25,9 @@ Esto es una herramienta de **anteproyecto**. Los resultados son un punto de part
 - Los parámetros de cálculo (dotación, habitantes por vivienda, kVA por vivienda, intensidad de lluvia, CBR, tránsito) son valores por omisión y deben sustituirse con las factibilidades del organismo operador y de CFE, y con el estudio de mecánica de suelos.
 - La capacidad de conducción de los cables de baja tensión (120, 155 y 250 A) es un valor de referencia para aluminio a 75 °C; debe confirmarse con la NOM-001-SEDE y los factores de agrupamiento y temperatura.
 - Las terracerías pueden resultar altas en predios con ladera, porque la traza usa calles rectas.
+- Las terracerías se calculan a subrasante, con despalme, abundamiento y compactación como supuestos editables; el pavimento se dimensiona por tipo de calle con AASHTO 93. El coeficiente estructural del empedrado (0.12) y el del adoquín no tienen fuente: deben confirmarse con mecánica de suelos.
+- La demanda eléctrica admite una tabla de factor de coincidencia, que viene en 1.00 (sin reducción) hasta que se capture la de la factibilidad de CFE.
 - No genera perfiles de drenaje ni detalles constructivos.
-- En predios chicos, el pie de plano puede encimarse con los cuadros largos (pozos de visita, rasantes); hay que reacomodarlo en el DXF.
 
 ## Instalación
 

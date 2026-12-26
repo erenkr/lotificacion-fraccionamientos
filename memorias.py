@@ -339,6 +339,8 @@ def m_electrica(E, Q, nodos, segs, R, ruta):
             "Toda la red es subterranea y corre por vialidad o banqueta; ninguna linea pasa sobre un lote (lineas o equipos sobre propiedad privada: %d). "
             "Los transformadores, registros y postes van en banqueta, nunca dentro del arroyo de la calle (dentro del arroyo: %d). Solo la acometida llega al frente del lote." % (R["cruzan"], R.get("en_arroyo", 0)),
             "Los cruces de calle se hacen perpendiculares al eje, en los cruceros o frente al transformador, y la linea sigue por la banqueta.",
+            "En los retornos las lineas rodean por la banqueta. Separacion minima entre postes, registros y transformadores, y de ellos a pozos de visita, cruceros de agua e hidrantes: "
+            "%s m (supuesto de proyecto). Pares de equipos a menos de esa distancia: %d; equipos junto a otra red: %d." % (format(Q["sep_min_equipos"], "g"), len(R.get("choques", [])), R.get("sobre_otras", 0)),
             "Caida de tension maxima en baja tension: %.1f %%. Carga maxima de transformador: %d %% de su capacidad." % (Q["dv_max"], round(100 * Q["carga_trafo"])),
             "Caida de tension con R cos fi + X sen fi: factor de potencia %.2f y reactancia de baja tension de %.2f ohm/km (parametros declarados, editables en la hoja ELECTRICO del Excel)." % (Q["fp"], Q["x_bt"]),
             "Capacidad de conduccion de los conductores: " + PL.NOM_AMP + ".",
@@ -391,7 +393,7 @@ def m_electrica(E, Q, nodos, segs, R, ruta):
           [0.6, 0.55, 1.15, 0.45, 0.75, 0.6, 1.2, 0.6, 0.7], tam=7)
     par(d, "Longitud de circuitos de baja tension (con alimentadores y cruces): %s m. Caida maxima: %.2f %%. Circuitos que no cumplen: %d." % (
         format(sum(b["geom"].length for b in R["bt"]), ",.2f"), max([b["dv"] for b in cir] or [0]), sum(1 for b in cir if not ok(b))))
-    par(d, "Registros de baja tension: %d, en banqueta, en el lindero entre dos lotes. Acometidas a lote: %d. Acometidas por registro: maximo real %d, permitido %d. Acometida mas larga: %.2f m, maximo permitido %s m. "
+    par(d, "Registros de baja tension: %d, en banqueta, en el lindero entre dos lotes (donde un poste ocupa el lindero, el registro se recorre sobre la misma linea). Acometidas a lote: %d. Acometidas por registro: maximo real %d, permitido %d. Acometida mas larga: %.2f m, maximo permitido %s m. "
            "Registros o acometidas fuera de limite: %d." % (len(R["reg"]), len(R["acom"]), R["acom_reg_max"], Q["max_acom_reg"], R["acom_long_max"], format(Q["long_acom_max"], "g"), R["acom_fuera"]))
     h1(d, "6. Alumbrado publico")
     nl = len(R["lum"])

@@ -281,7 +281,9 @@ def armar_resumen(ctx):
                ("Cesión para destinos", "%s m2 (%s %%)" % (_n(r.get("cesion")), _n(pct.get("cesion")))),
                ("Sin calle que lo sirva (residual)", "%s m2 (%s %%)" % (_n(r.get("residual")), _n(pct.get("residual")))),
                ("Longitud de vialidad", "%s m, %s retornos" % (_n(r.get("long_vial")), r.get("retornos", "s/d"))),
-               ("Terracerías", "corte %s m3, terraplén %s m3" % (_n(r.get("corte"), 0), _n(r.get("relleno"), 0))),
+               ("Terracerías", "corte %s m3, terraplén %s m3" % (
+                   _n(((pj.get("pavimento") or {}).get("terracerias") or {}).get("corte", r.get("corte")), 0),
+                   _n(((pj.get("pavimento") or {}).get("terracerias") or {}).get("terraplen", r.get("relleno")), 0))),
                ("Traza elegida", "%s (la de mejor puntaje de %d evaluadas)" % (r.get("traza", "s/d"), len(r.get("trazas") or [])))]
     vend = 100 * (float(r.get("habitacional") or 0) + float(r.get("comercial") or 0) + cc) / b
     mv, mvi = L.get("meta_vendible") or [56, 65], L.get("meta_vialidad") or [19, 23]
@@ -450,6 +452,9 @@ def flujo(a, V):
     if not ruta_par:
         raise EN.ErrorEntrada("Falta el archivo de parametros.\nUso:  python3 fraccionar.py %s parametros.toml\n"
                               "Para crearlo con preguntas:  python3 fraccionar.py --nuevo %s\nO copie y edite la plantilla ejemplos/parametros.toml" % (dxf, dxf))
+    dxf, ruta_par = os.path.abspath(dxf), os.path.abspath(ruta_par)  # las etapas corren desde la carpeta del programa: se les pasa la ruta completa
+    if a.params_planos:
+        a.params_planos = os.path.abspath(a.params_planos)
     V.decir("Revisando parametros y DXF...")
     par = EN.cargar_parametros(ruta_par, a.params_planos)
     rev = EN.exigir_dxf(dxf, par["L"])

@@ -181,7 +181,7 @@ def m_agua(E, Q, nodos, segs, A, ruta):
                   ("Zonas de presion: con la fuente supuesta se requieren %d valvulas reductoras; su numero y ubicacion final dependen de la fuente real." % nvrp) if nvrp
                   else "Zonas de presion: con la fuente supuesta no se requieren valvulas reductoras; debe repetirse la revision estatica y dinamica cuando se conozca la fuente real.",
                   "La presion de salida de la valvula reductora (%.0f mca) y las presiones admisibles son supuestos: confirmar con el organismo operador." % Q["vrp_salida"],
-                  "No se cotejo contra los lineamientos tecnicos vigentes del organismo operador (SIAPA u otro segun el municipio)."])
+                  "No se cotejo contra los lineamientos tecnicos vigentes del organismo operador (el que corresponda al municipio)."])
     firmas(d); d.save(ruta)
 
 
@@ -197,7 +197,7 @@ def m_sanitario(E, Q, nodos, segs, D, ruta):
           ["Dotacion", float(Q["dotacion"]), "l/hab/dia"], ["Aportacion (%d %% de la dotacion)" % round(100 * Q["aportacion"]), float(Q["dotacion"] * Q["aportacion"]), "l/hab/dia"], ["Sistema", "Separado", ""],
           ["Formulas", "Harmon y Manning", ""], ["Coeficiente de Harmon", float(M), ""], ["Coeficiente de seguridad", float(Q["seguridad"]), ""], ["Rugosidad de Manning", float(Q["manning"]), ""],
           ["Gasto medio", float(qm), "l/s"], ["Gasto minimo", float(max(Q["q_min"], 0.5 * qm)), "l/s"], ["Gasto maximo instantaneo", float(qm * M), "l/s"],
-          ["Gasto maximo extraordinario", float(qm * M * Q["seguridad"]), "l/s"], ["Material", "PVC serie 20 metrico", ""], ["Sitio de vertido", "Planta de tratamiento", ""]], [3.6, 1.4, 1.5], tam=9)
+          ["Gasto maximo extraordinario", float(qm * M * Q["seguridad"]), "l/s"], ["Material", "PVC serie 20 metrico", ""], ["Sitio de vertido", "Planta de tratamiento" if E.get("ptar") else "Colector municipal (punto por definir con el organismo operador)", ""]], [3.6, 1.4, 1.5], tam=9)
     h1(d, "3. Criterios y referencias")
     vin(d, ["Datos de proyecto, material, diametro minimo de %d cm, descargas de 15 cm y tipos de pozo: criterios de proyecto editables en los parametros." % round(Q["diam_ds"][0] * 100),
             "Metodo: MAPAS de CONAGUA. Gasto medio Qmed = P x Ap / 86,400; Harmon M = 1 + 14 / (4 + raiz(P/1000)), con 3.8 para menos de 1,000 habitantes; Qmax inst = M x Qmed; Qmax ext = Cs x Qmax inst.",
@@ -442,7 +442,7 @@ def m_vial(E, Q, ruta):
     par(d, "Justificar las rasantes propuestas, el movimiento de tierras y la estructura de pavimento, dibujados en los planos N-R-01 y PAV-01.")
     h1(d, "2. Criterios de rasante")
     vin(d, ["Cada tramo es una tangente de pendiente uniforme, o dos cuando eso ahorra terracerias. No se admiten bordos (subir para volver a bajar) ni columpios dentro de un tramo.",
-            "Pendiente maxima segun la jerarquia de la vialidad (Reglamento Estatal de Zonificacion de Jalisco) y minima obligada de %.1f %% en cada tangente para que el agua escurra." % pmn,
+            "Pendiente maxima segun la jerarquia de la vialidad (valores del Reglamento Estatal de Zonificacion de Jalisco, tomados como referencia) y minima obligada de %.1f %% en cada tangente para que el agua escurra." % pmn,
             "Para cumplir la pendiente minima en todos los tramos, las cotas de los cruces se fijan de abajo hacia arriba desde las salidas del agua: cada cruce queda arriba de sus vecinos mas bajos "
             "lo que pide la pendiente minima. Nunca se baja un cruce; el desnivel que falta se da con terraplen, que se acepta y se reporta en el capitulo 4.",
             "En cada cambio de pendiente dentro de un tramo se proyecta una curva vertical parabolica de longitud L = K x A. K minimo de %.0f en cresta y %.0f en columpio en calles locales (%.0f km/h), "

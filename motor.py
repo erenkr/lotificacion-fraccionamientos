@@ -2535,6 +2535,7 @@ def main():
     est["franja"] = S.get("franja_lin") or []
     cp_ = S["campo"]
     est["dem"] = None if cp_.plano else (np.array(cp_.X[0, :]), np.array(cp_.Y[:, 0]), np.array(cp_.Z))
+    est["norma"] = normas.resumen(NR, S["res"])  # para que planos y memorias citen la norma aplicada y no la de Jalisco
     pickle.dump(est, open(base + "_estado.pkl", "wb"))  # de aqui parten los planos de ingenieria (planos.py)
     r = S["res"]; b = r["bruta"]
     out = dict({k: (round(v, 2) if isinstance(v, float) else v) for k, v in r.items()},

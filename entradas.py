@@ -636,6 +636,13 @@ def interpretar(datos, formato, ruta="parametros", datos_planos=None, ruta_plano
                 errs.append("%s: el lote tipo tiene %.2f m de frente y la norma de %s pide %.2f m como minimo para ese tipo de fraccionamiento." % (arch, fr, estado, fmin))
             elif _es_num(smin) and fr * fo < smin - 1e-6:
                 errs.append("%s: el lote tipo de %.2f x %.2f m tiene %.2f m2 y la norma de %s pide %.2f m2 como minimo para ese tipo de fraccionamiento." % (arch, fr, fo, fr * fo, estado, smin))
+        cj = omision_lotificacion()["cesion_pct"]
+        if _es_num(L.get("cesion_pct")) and abs(L["cesion_pct"] - cj) < 1e-9:
+            del L["cesion_pct"]  # ese porcentaje es el criterio de Jalisco: en otro estado manda su norma
+            avisos.append("Cesion: el %g %% de la plantilla es el criterio de Jalisco; para %s se aplica el porcentaje y la base de calculo de su norma. "
+                          "Si quiere fijar otro porcentaje, escribalo distinto de %g en [areas] cesion_pct." % (cj, estado, cj))
+        elif _es_num(L.get("cesion_pct")):
+            avisos.append("Cesion de %.2f %% capturada a mano: se respeta en lugar de la que marca la norma de %s." % (L["cesion_pct"], estado))
         avisos.append("Criterios de %s: se aplican los datos capturados en normas/ con su articulo y liga; los que la fuente no trae quedan con los valores por omision y salen "
                       "en las observaciones. Confirme la norma estatal y la municipal antes de un tramite." % estado)
     Z = _motor().ZONAS
@@ -898,7 +905,7 @@ def revisar_dxf(ruta, L=None):
                     A.append("La marca de SALIDA %d esta a %.1f m del lindero; se proyecta al punto mas cercano del lindero. Coloquela sobre el lindero para evitar dudas." % (n, d))
             H.append("Accesos: %s. El ingreso principal es SALIDA %d." % ("; ".join(partes), min(sal)))
             if len(sal) > 1:
-                A.append("SALIDA 2 queda registrada y dibujada, pero el programa no la liga sola a la red vial: ese tramo lo define el proyectista.")
+                A.append("SALIDA 2: el programa intenta ligarla a la red vial con un tramo corto; si eso cuesta mas lotes que el limite (salida_liga_lotes_max) la deja solo registrada y dibujada, y lo explica en las observaciones.")
         else:
             A.append("No hay accesos marcados: el ingreso se pondra a la mitad del lado mas largo del predio. "
                      "Para fijarlo, dibuje un punto o circulo sobre el lindero en una capa llamada SALIDA 1 (y SALIDA 2 si hay segunda salida).")

@@ -1323,6 +1323,20 @@ def cadenamientos(pl, E, h=2.4, capa="VIAL-CADENAMIENTO"):
             pl.texto("%d+%03d" % (int(cad) // 1000, int(cad) % 1000), p.x + n[0] * (hw + 4.5), p.y + n[1] * (hw + 4.5), h, capa, rot=rn)
 
 
+def _cita_cesion(E):
+    """Texto corto con la norma que fija la cesion (estado y articulo), si la lotificacion la guardo."""
+    n = E.get("norma") or {}
+    c = n.get("cesion") or {}
+    if not n:
+        return ""
+    t = "; norma de %s" % n.get("estado", "")
+    if c.get("articulo"):
+        t += ", art. %s" % c["articulo"]
+    if c.get("pct_norma") and c.get("base") and c.get("base") != "bruta":
+        t += ": %s %% del area %s" % (format(c["pct_norma"], "g"), str(c["base"]).replace("_", " "))
+    return t
+
+
 def cad_de(v, s_):
     return v["cad0"] + (v["long"] - s_ if v["cad_inv"] else s_)
 
@@ -2480,7 +2494,7 @@ def plano_ds(E, ent, base, Q, nodos, segs, D):
           ["Limites: y/D <= %.2f, V >= %.2f y V <= %.2f m/s" % (Q["llenado_max"], Q["v_min_ds"], Q["v_max_ds"]), "supuesto"], ["Gasto medio (l/s)", float(qm)],
           ["Gasto minimo (l/s)", float(max(Q["q_min"], 0.5 * qm))], ["Gasto maximo instantaneo (l/s)", float(qm * M)], ["Gasto maximo extraordinario (l/s)", float(qm * M * Q["seguridad"])],
           ["Material", "PVC serie 20 metrico"], ["Coeficiente de rugosidad (Manning)", float(Q["manning"])], ["Longitud de la red (m)", float(Lt)], ["Sistema de conduccion", "Gravedad" if not D["carc"] else "Gravedad con %d carcamos" % len(D["carc"])],
-          ["Sitio de vertido", "Planta de tratamiento"]]
+          ["Sitio de vertido", "Planta de tratamiento" if E.get("ptar") else "Colector municipal (punto por definir con el organismo operador)"]]
     y = pl.tabla(x0, y - 12, dp, [110, 45], "CUADRO")
     y = pl.notas(x0, y - 14, "NOTAS (a cotejar con el organismo operador)", [
         "1. Atarjeas de PVC serie 20 metrico de %d cm de diametro minimo; etiqueta de tramo: diametro (cm) - longitud (m) - pendiente (milesimas)." % round(Q["diam_ds"][0] * 100),
@@ -3839,7 +3853,7 @@ def plano_acd(E, ent, base):
     pl.rotulos = dict(areas_con_clave_encimada=sin, areas_con_referencia=[c for c, _g in fuera if c not in sin])
     b = E["res"]["bruta"]
     pct = float(E["P"]["cesion_pct"])
-    filas += [["TOTAL", "", float(tot)], ["% del area bruta", "", float(100 * tot / b)], ["Requerido (%s %% del area bruta)" % format(pct, "g"), "", float(pct / 100 * b)]]
+    filas += [["TOTAL", "", float(tot)], ["% del area bruta", "", float(100 * tot / b)], ["Requerido (%s %% del area bruta%s)" % (format(round(pct, 2), "g"), _cita_cesion(E)), "", float(pct / 100 * b)]]
     x0 = E["site"].bounds[2] + 30
     y = pl.tabla(x0, E["site"].bounds[3], filas, [50, 70, 45], "CUADRO", hf=5.0, ht=2.1)
     fc = cuadro_construccion(pl, E, capa="ACD-VERTICE")

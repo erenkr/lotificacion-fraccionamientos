@@ -580,6 +580,8 @@ def interpretar(datos, formato, ruta="parametros", datos_planos=None, ruta_plano
         for k in CLAVES_NORMATIVA:
             if isinstance(info.get(k), str) and info[k].strip() and motor_aplica_estado() and not es_jalisco(info.get("estado")):
                 L[k] = info[k].strip()
+        if motor_aplica_estado() and not es_jalisco(info.get("estado")):  # la densidad de algunas leyes viene en habitantes: el motor la convierte con este dato
+            L["habitantes_por_vivienda"] = float(P.get("hab_viv", omision_planos()["hab_viv"]))
     else:
         dl, dp = dict(datos), dict(datos_planos or {})
         oml, omp = omision_lotificacion(), omision_planos()

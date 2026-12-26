@@ -699,7 +699,7 @@ def main():
     U_ = json.load(open(a.params, encoding="utf-8")) if a.params else {}
     Q.update(U_)
     for k_ in ("pavimento", "geocelda"):  # si el usuario no lo indica aqui, se hereda el que uso la lotificacion
-        if k_ not in U_ and k_ in E["P"]:
+        if k_ not in U_ and E["P"].get(k_) is not None:
             Q[k_] = E["P"][k_]
     os.makedirs(a.out, exist_ok=True)
     base = os.path.join(a.out, E["P"]["proyecto"].replace(" ", "_"))

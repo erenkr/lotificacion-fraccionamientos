@@ -273,7 +273,7 @@ def armar_resumen(ctx):
     cc, inf = float(r.get("casa_club") or 0), float(r.get("infra") or 0)
     claves += [("Área bruta del predio", "%s m2 (%.2f ha)" % (_n(b), b / 1e4)),
                ("Lotes habitacionales", "%s" % r.get("lotes", "s/d")),
-               ("Zona y lote tipo", "%s, %s x %s m" % (L["zona"], _n(L["lote"]["frente"]), _n(L["lote"]["fondo"]))),
+               ("Norma, zona o tipo, y lote tipo", "%s, %s, %s x %s m" % ((r.get("norma") or {}).get("estado", "Jalisco"), (r.get("norma") or {}).get("nombre_tipo") or L["zona"], _n(L["lote"]["frente"]), _n(L["lote"]["fondo"]))),
                ("Habitacional", "%s m2 (%s %%)" % (_n(r.get("habitacional")), _n(pct.get("habitacional")))),
                ("Comercial", "%s m2 (%s %%)" % (_n(r.get("comercial")), _n(pct.get("comercial")))),
                ("Casa club e infraestructura", "%s m2 (%s %%)" % (_n(cc + inf), _n(100 * (cc + inf) / b))),
@@ -288,8 +288,13 @@ def armar_resumen(ctx):
     vend = 100 * (float(r.get("habitacional") or 0) + float(r.get("comercial") or 0) + cc) / b
     mv, mvi = L.get("meta_vendible") or [56, 65], L.get("meta_vialidad") or [19, 23]
     if r:
-        if abs(float(pct.get("cesion") or 0) - float(L["cesion_pct"])) > 0.02:
-            revisar.append("La cesión quedó en %s %% y se pidio %s %%." % (_n(pct.get("cesion")), _n(L["cesion_pct"])))
+        ces_obj = ((r.get("norma") or {}).get("cesion") or {}).get("objetivo_pct_bruta") if "cesion_pct" not in par["L"] else None
+        ces_obj = float(ces_obj if ces_obj is not None else L["cesion_pct"])
+        if abs(float(pct.get("cesion") or 0) - ces_obj) > 0.02:
+            revisar.append("La cesión quedó en %s %% y se pidio %s %%." % (_n(pct.get("cesion")), _n(ces_obj)))
+        ver = ((r.get("norma") or {}).get("cesion") or {}).get("verificacion") or {}
+        if ver and ver.get("cumple") is False:
+            revisar.append("La cesión no alcanza lo que pide la norma de %s: %s m2 contra %s m2 requeridos." % ((r.get("norma") or {}).get("estado", ""), _n(ver.get("proyecto_m2")), _n(ver.get("requerida_m2"))))
         if float(pct.get("residual") or 0) > 0.005:
             revisar.append("Quedó %s %% del predio sin calle que lo sirva: pide un tren o una liga adicional." % _n(pct.get("residual")))
         if not mv[0] - 0.05 <= vend <= mv[1] + 0.05:
@@ -310,6 +315,11 @@ def armar_resumen(ctx):
         for cond, txt in [(pj.get("rasantes_fuera"), "%s tramos de rasante fuera de la pendiente permitida (plano N-R-01)."),
                           (s.get("revisar"), "%s tramos de drenaje por revisar (plano DS-01)."), (s.get("carcamos"), "%s cárcamo(s) de bombeo en el drenaje."),
                           (a.get("fuera"), "%s cruceros de agua fuera del rango de presión (plano AP-01)."), (e.get("cruzan_lotes"), "%s líneas eléctricas cruzan lotes."),
+                          (a.get("hidrantes_revisar"), "%s hidrantes sobre tubería menor a la mínima para incendio (plano AP-01)."),
+                          (s.get("hondos"), "%s pozos de visita rebasan la profundidad máxima (plano DS-01)."),
+                          (s.get("pozos_intermedios_emisor"), "%s pozo(s) intermedio(s) del emisor declarados y no dibujados (plano DS-01)."),
+                          (s.get("en_zona_federal"), "El drenaje cruza zona federal (%s m): requiere permiso de CONAGUA o reubicar el punto de vertido."),
+                          (a.get("en_zona_federal"), "La red de agua cruza zona federal (%s m): requiere permiso de CONAGUA."),
                           (e.get("dv_fuera"), "%s circuitos de baja tensión rebasan la caída de tensión."), (e.get("mt_sin_conectar"), "%s transformadores sin liga de media tensión."),
                           (e.get("acom_fuera"), "%s acometidas fuera de la longitud máxima."), (e.get("al_fuera"), "%s circuitos de alumbrado rebasan la caída de tensión.")]:
             if cond:
@@ -418,6 +428,9 @@ def armar_paquete(ctx, V):
                 os.remove(os.path.join(dest, f))
         for a in archivos:
             shutil.copy2(a, os.path.join(dest, os.path.basename(a)))
+        if carpeta == "05_Programas" and os.path.isdir(os.path.join(AQUI, "normas")):  # sin esa carpeta el motor no encuentra la norma del estado
+            shutil.rmtree(os.path.join(dest, "normas"), ignore_errors=True)
+            shutil.copytree(os.path.join(AQUI, "normas"), os.path.join(dest, "normas"))
         contenido[carpeta] = sorted(nuevos)
     ctx["contenido"] = contenido
     img = os.path.join("01_Planos_PDF", base + "_lotificacion.png")
@@ -476,7 +489,7 @@ def flujo(a, V):
     estado = os.path.join(lot, base + "_estado.pkl")
     huella_f, tiempos_f = os.path.join(tr, "huella.json"), os.path.join(tr, "tiempos.json")
     tiempos = _json(tiempos_f, {}) or {}
-    huella_lot = dict(dxf=_sha(dxf), parametros=_sha_txt(par["L"]), programa=_sha_txt([_sha(os.path.join(AQUI, f)) for f in ("motor.py", "trazo_organico.py")]))
+    huella_lot = dict(dxf=_sha(dxf), parametros=_sha_txt(par["L"]), programa=_sha_txt([_sha(os.path.join(AQUI, f)) for f in ("motor.py", "trazo_organico.py", "normas.py")] + sorted(_sha(os.path.join(AQUI, "normas", f)) for f in os.listdir(os.path.join(AQUI, "normas")) if f.endswith(".json"))))
     desde = ETAPAS.index(a.desde)
     previa = _json(huella_f, {}) or {}
     if desde > 0:

@@ -818,7 +818,7 @@ class Plano:
         hoy = __import__("datetime").date.today()
         fecha = str(P.get("fecha") or "%02d/%02d/%04d" % (hoy.day, hoy.month, hoy.year))
         esc = "1:%s" % format(self.escala, ",d")
-        fila(7, [(W, "", "Coordenadas UTM. Anteproyecto para revision; no sustituye el proyecto ejecutivo firmado.", 2.0)])
+        fila(7, [(W, "", "Coordenadas del DXF de origen, en metros. Anteproyecto para revision; no sustituye el proyecto ejecutivo firmado.", 2.0)])
         fila(26, [(W, "SELLOS DE AUTORIZACION:", "", 2.0)])
         fila(14, [(W * 0.62, "DIRECTOR RESPONSABLE EN PROYECTO DE URBANIZACION / REGISTRO:", "", 2.0), (W * 0.38, "FIRMA:", "", 2.0)])
         fila(14, [(W * 0.62, "DIRECTOR RESPONSABLE EN OBRA DE URBANIZACION / REGISTRO:", "", 2.0), (W * 0.38, "FIRMA:", "", 2.0)])
@@ -4512,7 +4512,7 @@ def main():
     U_ = json.load(open(a.params, encoding="utf-8")) if a.params else {}
     Q.update(U_)
     for k_ in ("pavimento", "geocelda"):  # si el usuario no lo indica aqui, se hereda el que uso la lotificacion
-        if k_ not in U_ and k_ in E["P"]:
+        if k_ not in U_ and E["P"].get(k_) is not None:
             Q[k_] = E["P"][k_]
     ent = None
     if a.dxf:  # dibujo original como fondo tenue

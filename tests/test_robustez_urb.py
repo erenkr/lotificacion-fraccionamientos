@@ -55,3 +55,17 @@ def test_dxf_inexistente_termina_con_mensaje(tmp_path):
     with pytest.raises(SystemExit) as ex:
         T.leer_dxf(str(tmp_path / "no_existe.dxf"), dict(motor.DEF))
     assert "no existe" in str(ex.value)
+
+
+def test_rotulo_de_zona_legible_fuera_de_jalisco():
+    P = dict(zona="nayarit:interes_social", _norma=dict(estado="nayarit", nombre_estado="Nayarit", nombre_tipo="Habitacional de interes social"))
+    assert motor.rotulo_zona(P) == "Habitacional de interes social (Nayarit)"
+    assert motor.rotulo_zona(dict(zona="H4-U", _norma=dict(estado="jalisco", nombre_tipo="Habitacional unifamiliar H4-U"))) == "H4-U"
+
+
+def test_puntaje_castiga_invadir_zona_federal():
+    base = dict(bruta=10000.0, habitacional=5500.0, comercial=300.0, casa_club=0.0, vialidad=2200.0, residual=0.0, corte=0.0, relleno=0.0)
+    P = dict(meta_vialidad=[19.0, 23.0])
+    limpio = motor.puntaje(dict(res=dict(base, invade_restriccion=0.0)), P)
+    sucio = motor.puntaje(dict(res=dict(base, invade_restriccion=458.0)), P)
+    assert sucio < limpio - 10.0

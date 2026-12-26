@@ -60,6 +60,10 @@ DEF = {
     "cesion_tol_pct": 0.05, "vendible_min_viable": 20.0,  # tolerancia (puntos) para dar por cerrada la cesion; vendible minimo (%) para entregar una traza que no la cierra
     "terraceria_h_max_aceptable": 6.0,  # m de corte o relleno en eje de calle sobre los cuales se siguen probando otras trazas (terrazas, organica)
     "salida_liga_max": 90.0, "salida_liga_lotes_max": 6,  # largo maximo (m) del tramo que liga una SALIDA adicional y lotes que se acepta perder por ligarla (0 en el largo: no ligar)
+    "cauce_parte_min": 2000.0,  # m2: si el cauce parte el predio en dos o mas porciones de al menos esta superficie, la avenida (o el circuito) lo cruza con puente declarado; si no, ninguna calle entra a la franja
+    "casa_club": True,  # false = sin casas club
+    "cesion_umbral_no_computa": 300.0,  # m2: poligonos de cesion menores que un municipio podria no computar (solo se informa; el calculo no cambia)
+    "sin_servir_a_cesion": False,  # (apagado por omision) la zona que quedo sin calle pasa a cesion y la misma superficie sale de un parque con frente a calle como lotes (la cesion no cambia)
     "cesion_frente_min": 6.0,  # m de frente a calle bajo los cuales un poligono de cesion se reporta como sin acceso
     "casa_club_lindero_min": 4.0,  # m de lindero comun con la cesion que debe tener cada casa club (si lo pierde, se cambia por un lote que si colinde)
     "lote_rectangularidad_min": 0.7,  # al partir un lote de mas, cada pieza debe llenar al menos esta fraccion de su rectangulo envolvente (evita cuñas)
@@ -299,7 +303,7 @@ def red_urbanista(site, campo, acceso, P, modo, ang, ft, fs):
             fin = min(pts, key=lambda q: np.linalg.norm(q - A))
     if np.linalg.norm(fin - pr) < 1:
         fin = pr + d * 1.5  # cruza el eje del circuito para que el nodo quede ligado
-    return dict(esp=LineString([tuple(A), tuple(fin)]), may=may, con=con, col_frente=False,
+    return dict(esp=LineString([tuple(A), tuple(fin)]), may=may, con=con, col_frente=False, anillo=ring,
                 glorieta=(tuple(pr), P["glorieta_radio"]), seed=tuple(fin if np.linalg.norm(fin - pr) > 2 else pr + d * (D + Rl)))
 
 
@@ -577,11 +581,64 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
         return "C" if t == "A" else ("L" if (t == "X" and malla) else t)
 
     lmin_cola = max(18.0, 2.5 * L["frente"])
+    # Ninguna calle ni retorno entra a la zona federal ni a su franja. Solo la avenida de ingreso o el circuito cruzan el cauce, y solo cuando
+    # este parte el predio en porciones que de otro modo quedarian sin acceso: ese cruce se declara como puente vehicular.
+    zr0_ = zona_restr(site, P)
+    ZRv = zona_restr(site, P, Rl / 2 + 0.3)  # el cuerpo de una calle puede correr junto a la franja, sin pisarla
+    ZRc = zona_restr(site, P, Rc / 2 + 0.3)
+    cruces_decl = []
+    partes_ = [g for g in polis(site.difference(zr0_)) if g.area >= P["cauce_parte_min"]] if not zr0_.is_empty else []
+
+    def fuera_cauce(g, puede_cruzar=False, Z_=None):
+        Z_ = ZRv if Z_ is None else Z_
+        if Z_.is_empty or not g.intersects(Z_):
+            return [g]
+        fuera = [q for q in lineas(g.difference(Z_)) if q.length > 1.0]
+        if puede_cruzar and len(partes_) >= 2:
+            toca = {i for i, pt in enumerate(partes_) for q in fuera if q.length >= lmin_cola and pt.intersects(q)}
+            if len(toca) >= 2:
+                cruces_decl.extend(q for q in lineas(g.intersection(zr0_)) if q.length > 1.0)
+                return [g]
+        return fuera
+
+    if not ZRv.is_empty:
+        pz_ = fuera_cauce(esp, True, ZRc)
+        if len(pz_) != 1 or pz_[0] is not esp:
+            pz_.sort(key=lambda q: esp.project(Point(q.coords[0])))
+            if not pz_:
+                raise TrazaInviable("la avenida de ingreso queda dentro de la zona federal o de su franja")
+            s1_ = max(esp.project(Point(pz_[0].coords[0])), esp.project(Point(pz_[0].coords[-1])))
+            if esp.project(Point(pz_[0].coords[0])) > 1.0:  # el ingreso mismo esta junto al cauce: ese primer tramo es un cruce declarado
+                cruces_decl.extend(q for q in lineas(substring(esp, 0, s1_).intersection(zr0_)) if q.length > 1.0)
+            esp = substring(esp, 0, s1_)
+        anillo_ = red.get("anillo")
+        may = [q for g in may for q in fuera_cauce(g, g is anillo_)]
+        con = [q for g in con for q in fuera_cauce(g)]
     anclas = [g.coords[0] for g in red.get("ligas", [])]  # salidas adicionales ligadas: su tramo llega al lindero y no se poda por corto
     lmaxr = red.get("lmax", P["retorno_largo_max"])
-    for _ in range(4):
+    rr_ = P["radio_retorno"]
+    ZRb = zona_restr(site, P, rr_ + 0.5)
+    n_poda = 0
+    for it_ in range(9):
         edges, finales, ini = T.depurar([esp] + afl + may + con, acceso, lmin_cola, lmaxr, tipo_dep, anclas)
         finales = [c for c in finales if site.exterior.distance(Point(c)) > 1.5]  # lo que llega al lindero conecta, no es retorno
+        # el retorno de una cerrada tampoco pisa la franja: el tramo que remata ahi se recorta hasta donde su retorno cabe fuera
+        malos = {T.nk(c) for c in finales if zr0_.distance(Point(c)) < rr_ + 0.3} if not zr0_.is_empty else set()
+        if malos and n_poda < 5:
+            n_poda += 1
+            ed_ = [e for e in edges if T.nk(e.coords[0]) in malos or T.nk(e.coords[-1]) in malos]
+            poda = unary_union([e.buffer(0.5) for e in ed_]).intersection(ZRb)
+            may = [q for g in may for q in lineas(g.difference(poda)) if q.length > 1.0]
+            con = [q for g in con for q in lineas(g.difference(poda)) if q.length > 1.0]
+            if esp.intersects(poda):
+                pe_ = [q for q in lineas(esp.difference(poda)) if q.length > 1.0]
+                pe_.sort(key=lambda q: q.distance(Point(acceso)))
+                if not pe_:
+                    raise TrazaInviable("la avenida de ingreso no cabe fuera de la franja del cauce")
+                esp = pe_[0]
+            continue
+        if it_ - n_poda >= 3:
+            break
         if "organico" not in red:
             break
         fm, dom, h, rmin = red["organico"]
@@ -592,7 +649,7 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
         for g in su:
             ln = T.trazar(g.interpolate(0.5, normalized=True).coords[0], fm, prep(dom), T.Obst(), h, rmin, 1e9)
             if len(ln) > 3:
-                con.append(LineString(ln))
+                con += fuera_cauce(LineString(ln))
 
     restr = P.get("_restr") or []
     fed, zr = zona_federal(site, P), zona_restr(site, P)
@@ -617,8 +674,8 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
                 if g.area >= L["area_min"]:
                     mz.append(g)
                 elif g.area >= 12.0:
-                    isl.append(g)
-        islas[:] = isl
+                    isl += [q for q in polis(g.difference(zr))] if not zr.is_empty else [g]  # lo que cae en la ribera es cesion de ribera o zona federal, no isleta
+        islas[:] = [q for q in isl if q.area >= 12.0]
         return vias, mz
 
     islas = []
@@ -889,7 +946,9 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
     nomL = L["frente"] * L["fondo"]
     amax_l = max(P["lote_area_max_factor"] * nomL, 2 * L["area_min"])
     # los 10 m despues de la ribera son area de cesion (no se construye, pero cuenta)
-    acd += [g for g in polis(zr.difference(fed).difference(vial).buffer(-0.02).buffer(0.02)) if g.area > 2.0]
+    calleS = calle.intersection(site)
+    ribera_ = zr.difference(fed).difference(calleS) if not zr.is_empty else Polygon()
+    acd += [g for g in polis(ribera_.buffer(-0.02).buffer(0.02)) if g.area > 2.0]
     acd += [g for g in polis(bandas) if g.area > 5.0]
     if not franja.is_empty:
         acd += [g for g in polis(franja.intersection(unary_union(manzanas)).difference(bandas).difference(zr)) if g.area > 2.0]
@@ -942,8 +1001,10 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
             islas.append(g)
         resid = []
     # --- casa club: una por grupo de casas, al fondo de la calle y pegada a area verde
-    cada = P["casa_club_cada"] or (80 if P["zona"] in ("H4-U", "H3-U") else 40)
-    ncc = len(lotes) // cada if cada > 0 else 0
+    # regla de Pablo: una casa club por cada 80 viviendas en H4 y H3 y por cada 40 en H2 y H1; en otros estados se aplica por equivalencia
+    # con la superficie minima de lote del tipo (hasta 220 m2 equivale a H4/H3; mayor, a H2/H1)
+    cada = P["casa_club_cada"] or (80 if ZONAS[P["zona"]]["sup"] <= 220.0 else 40)
+    ncc = len(lotes) // cada if (cada > 0 and P["casa_club"]) else 0
     if ncc:
         VERDE = unary_union(acd + ([zr] if not zr.is_empty else []))
         C_ = np.array([l["geom"].centroid.coords[0] for l in lotes])
@@ -1221,7 +1282,8 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
         return Polygon(u.exterior) if u.interiors and sum(Polygon(x).area for x in u.interiors) < 2 else u
 
     # ningun uso invade el derecho de via ni sale del predio: las uniones con holgura dejan astillas de centimetros que inflan la superficie del lote
-    DOMf = site.difference(vial).buffer(0)
+    DOMf = site.difference(vial).difference(zr).buffer(0)  # lotes, comercio y casa club: ni calle ni zona federal ni su franja
+    DOMa = unary_union([site.difference(vial).difference(fed), ribera_]).buffer(0)  # la cesion si ocupa la franja de la ribera
 
     def al_dominio(g):
         if g.is_valid and g.difference(DOMf).area <= 0.005:
@@ -1331,6 +1393,40 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
                     break
                 if hecho:
                     break
+    n_canje, a_canje, k_canje = 0, 0.0, 0
+    if P["sin_servir_a_cesion"] and resid and acd and lotes:
+        # canje: la zona sin calle se vuelve area verde y la misma superficie sale de parques con frente a calle, en lotes validos
+        for g in sorted(resid, key=lambda q: -q.area):
+            k = max(1, int(round(g.area / nomL)))
+            while k > 1 and g.area / k < L["area_min"]:
+                k -= 1
+            while g.area / k > amax_l:
+                k += 1
+            if not (L["area_min"] <= g.area / k <= amax_l):
+                continue
+            bak_, nuevos_ = list(acd), []
+            for _ in range(k):
+                sl = sacar_lote(g.area / k, g)
+                if not sl:
+                    break
+                acd[sl[0]] = sl[2]
+                lotes.append(sl[1]); nuevos_.append(sl[1])
+            if len(nuevos_) == k:
+                acd.append(g)
+                resid = [q for q in resid if q is not g]
+                n_canje, a_canje, k_canje = n_canje + 1, a_canje + g.area, k_canje + k
+                continue
+            hecho_ = False
+            if nuevos_:  # canje parcial: pasa a cesion solo la superficie que si se pudo reponer con lotes
+                a_n = sum(l["area"] for l in nuevos_)
+                p1, p2 = cortar_area(g, a_n)
+                if p1.geom_type == "Polygon" and abs(p1.area - a_n) < 1.0 and len(polis(p2)) >= 1:
+                    acd.append(p1)
+                    resid = [q for q in resid if q is not g] + [q for q in polis(p2) if q.area > 2.0]
+                    n_canje, a_canje, k_canje, hecho_ = n_canje + 1, a_canje + p1.area, k_canje + len(nuevos_), True
+            if not hecho_:
+                acd[:] = bak_
+                lotes = [l for l in lotes if not any(l is q for q in nuevos_)]
     cmin_ = P["cesion_min_poligono"]
     if cmin_ > 0 and acd:  # los poligonos de cesion que se tocan son uno solo
         A0 = sum(g.area for g in acd)
@@ -1429,16 +1525,30 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
     for l in lotes:
         l["geom"] = al_dominio(l["geom"])
     cc, cb = [al_dominio(g) for g in cc], [al_dominio(g) for g in cb]
-    acd = [q for g in acd for q in polis((g if g.is_valid else g.buffer(0)).intersection(DOMf)) if q.area > 0.2]
+    acd = [q for g in acd for q in polis((g if g.is_valid else g.buffer(0)).intersection(DOMa)) if q.area > 0.2]
+    # ningun poligono de cesion bajo el minimo: el retazo que corto la planta de tratamiento se le suma (sigue siendo cesion); el aislado queda como isleta verde
+    if cmin_ > 0:
+        gr_a = [g for g in acd if g.area >= cmin_]
+        for g in [g for g in acd if g.area < cmin_]:
+            jp = next((j for j, q in enumerate(ptar) if q.distance(g) < 0.3), None)
+            jg = next((j for j, q in enumerate(gr_a) if q.distance(g) < 0.3 and q.buffer(0.3).intersection(g.boundary).length > 1.0), None)
+            if jg is not None:
+                gr_a[jg] = unir(gr_a[jg], g, 0.16)
+            elif jp is not None:
+                ptar[jp] = unir(ptar[jp], g, 0.05)
+            else:
+                islas.append(g)
+        acd = gr_a
     for l in lotes:
-        l["area"] = l["geom"].area
+        l["area"] = round(l["geom"].area, 2)  # la superficie del lote se fija aqui a dos decimales: es la misma en todos los cuadros
         l["frente"], fl_ = frente_real(l["geom"], vpar)
         l["fondo"] = fondo_real(l["geom"], fl_)
         l.pop("_fl", None)
     cuerdas = [l["frente"] for l in lotes if l.get("abanico")]
 
     cb = fundir(cb)
-    a_isl = sum(g.area for g in islas)
+    sr_ = lambda gs: round(sum(round(g.area, 2) for g in gs), 2)  # suma de superficies ya redondeadas, como las suma el cuadro
+    a_isl = sr_(islas)
     Z = ZONAS[P["zona"]]
     # manzana = grupo de lotes contiguos limitado por calles o areas verdes; el eje de cada cerrada se prolonga para separar las hileras
     cortes = []
@@ -1477,18 +1587,32 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
         cnt[l["mz"]] = cnt.get(l["mz"], 0) + 1
         l["num"] = "M%02d-L%02d" % (l["mz"], cnt[l["mz"]])
     a_af = unary_union([v["geom"].buffer(v["R"] / 2) for v in vias if v["tipo"] == "A"]).intersection(site).area if afl else 0.0
-    a_cun = sum(g.area for g in islas_v)
-    a_pt, a_am = sum(g.area for g in ptar), sum(g.area for g in am)
-    a_h, a_acd, a_cb, a_r = sum(l["area"] for l in lotes), sum(g.area for g in acd) + a_pt + a_isl + a_cun, sum(g.area for g in cb), fed.difference(vial).area + a_af
-    a_in, a_cc = sum(g.area for g in inu), sum(g.area for g in cc)
-    a_res = sum(g.area for g in resid)
+    a_cun = sr_(islas_v)
+    a_pt, a_am = sr_(ptar), sr_(am)
+    bruta = round(bruta, 2)
+    a_h, a_acd, a_cb = round(sum(l["area"] for l in lotes), 2), round(sr_(acd) + a_pt + a_isl + a_cun, 2), sr_(cb)
+    a_r = round(fed.difference(calleS).area + a_af, 2)  # zona federal que no queda bajo un puente declarado
+    a_in, a_cc = sr_(inu), sr_(cc)
+    a_res = sr_(resid)
+    # comprobacion final: nada dentro de la zona federal ni de su franja, salvo el puente declarado
+    inv_ = {}
+    if not zr.is_empty:
+        decl_ = unary_union([q.buffer(Rc / 2 + 0.3, cap_style="flat") for q in cruces_decl]) if cruces_decl else Polygon()
+        for nom_, gs_ in (("vialidad y retornos", [calleS.difference(decl_)]), ("lotes", [l["geom"] for l in lotes]), ("comercio", cb), ("casa club", cc),
+                          ("infraestructura", inu), ("planta de tratamiento", ptar)):
+            a_ = sum(g.intersection(zr).area for g in gs_ if not g.is_empty)
+            if a_ > 0.5:
+                inv_[nom_] = a_
+    a_inv = round(sum(inv_.values()), 2)
+    a_pte = round(calleS.intersection(fed).area - inv_.get("vialidad y retornos", 0.0), 2) if (cruces_decl and not fed.is_empty) else 0.0
     UAc = unary_union(acd) if acd else Polygon()
     a_fr = UAc.intersection(bandas).area if not bandas.is_empty else 0.0
     a_rib = UAc.intersection(zr.difference(fed)).difference(bandas).area if not zr.is_empty else 0.0
-    a_v = bruta - a_h - a_cb - a_acd - a_r - a_in - a_cc - a_am - a_res  # la vialidad es el complemento: no queda residual
+    a_v = round(bruta - a_h - a_cb - a_acd - a_r - a_in - a_cc - a_am - a_res, 2)  # la vialidad es el complemento: no queda residual
     res = dict(afectacion=a_af, traza=etiqueta, bruta=bruta, restriccion=a_r, habitacional=a_h, vialidad=a_v, comercial=a_cb, cesion=a_acd, infra=a_in, casa_club=a_cc,
                verde_vial=a_isl + a_cun, ces_franjas=a_fr, ces_ribera=a_rib, ces_parques=a_acd - a_pt - a_isl - a_cun - a_fr - a_rib, comun=a_am, ptar=a_pt, residual=a_res, lotes=len(lotes),
-               long_vial=sum(v["long"] for v in vias), retornos=len(finales), sec_colectora=Rc, sec_local=Rl)
+               long_vial=sum(v["long"] for v in vias), retornos=len(finales), sec_colectora=Rc, sec_local=Rl,
+               invade_restriccion=a_inv, puentes_vehiculares=len(cruces_decl), puente_m2=max(a_pte, 0.0))
     # observaciones
     obs = []
     for nom, V, R in (("Colectora", VC, Rc), ("Local", VL, Rl)):
@@ -1498,25 +1622,28 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
         if V["banqueta"] < 2.5 or V["lados_banqueta"] < 2:
             obs.append("%s: banqueta de %.2f m en %d lado(s); la NOM-004-SEDATU-2023 pide 2.50 m minimo en via terciaria (3.30 m en secundaria). Confirmar con el municipio o el regimen de condominio." % (nom, V["banqueta"], V["lados_banqueta"]))
     if L["frente"] < Z["frente"] or L["frente"] * L["fondo"] < Z["sup"]:
-        obs.append("Lote tipo de %.2f x %.2f m no cumple %s (frente minimo %.2f m, superficie minima %.2f m2)." % (L["frente"], L["fondo"], P["zona"], Z["frente"], Z["sup"]))
+        obs.append("Lote tipo de %.2f x %.2f m no cumple %s (frente minimo %.2f m, superficie minima %.2f m2)." % (L["frente"], L["fondo"], rotulo_zona(P), Z["frente"], Z["sup"]))
     for v in vias:
         J = JERARQ[v["jer"]]
         if v["radio"] < J["radio"] - 0.5:
             obs.append("%s (%s): radio minimo %.0f m menor a %.0f m." % (v["id"], v["jer"], v["radio"], J["radio"]))
     if not zr.is_empty:
         cr = [v["id"] for v in vias if any(v["geom"].intersects(r) for r in restr)]
-        obs.append("Franja de restriccion de %.1f m por lado: %d lotes recortados o eliminados; vialidades que la cruzan: %s.%s" % (
-            P["franja_restriccion"], n_rec, ", ".join(cr) or "ninguna",
-            (" Cada cruce del cauce (%d) es una obra de cruce (puente o alcantarilla) que ocupa %.2f m2 de zona federal y requiere proyecto hidraulico y permiso de la autoridad del agua."
-             % (len(cr), fed.intersection(vial).area)) if cr else ""))
+        obs.append("Franja de restriccion de %.1f m por lado: %d lotes recortados o eliminados; ninguna calle ni retorno se traza dentro de la zona federal ni de su franja.%s" % (
+            P["franja_restriccion"], n_rec,
+            (" Cruce declarado: %d puente(s) vehicular(es) en %s, porque el cauce parte el predio; ocupan %.2f m2 de zona federal y requieren proyecto hidraulico y permiso de la autoridad del agua."
+             % (len(cruces_decl), ", ".join(cr) or "la avenida", a_pte)) if cruces_decl else ""))
+        if inv_:
+            obs.append("ATENCION, zona federal y franja de %.0f m: quedan %.2f m2 ocupados (%s). No se admite: corregir el trazo o mover la marca de SALIDA; esta traza se castiga en el puntaje." % (
+                P["franja_restriccion"], a_inv, "; ".join("%s %.2f m2" % kv for kv in inv_.items())))
     fr_ = [l["frente"] for l in lotes]
     if fr_:
         bj_ = [l["num"] for l in lotes if l["frente"] < L["frente_min"] - 0.01]
         obs.append("Frentes: lote tipo %.2f m (minimo %s %.2f m); frente menor del plano %.2f m, medido como cuerda sobre el paramento; %d lotes bajo el minimo%s." % (
-            L["frente"], P["zona"], Z["frente"], min(fr_), len(bj_), (": " + ", ".join(bj_[:12]) + (" y otros" if len(bj_) > 12 else "")) if bj_ else ""))
+            L["frente"], rotulo_zona(P), Z["frente"], min(fr_), len(bj_), (": " + ", ".join(bj_[:12]) + (" y otros" if len(bj_) > 12 else "")) if bj_ else ""))
     ch_ = [l["num"] for l in lotes if l["area"] < L["area_min"] - 0.01]
     if ch_:
-        obs.append("Superficie: %d lotes bajo el minimo de %.0f m2 de %s: %s%s." % (len(ch_), L["area_min"], P["zona"], ", ".join(ch_[:12]), " y otros" if len(ch_) > 12 else ""))
+        obs.append("Superficie: %d lotes bajo el minimo de %.0f m2 de %s: %s%s." % (len(ch_), L["area_min"], rotulo_zona(P), ", ".join(ch_[:12]), " y otros" if len(ch_) > 12 else ""))
     if n_fus or n_part or n_reub:
         obs.append("Depuracion de lotes: %d lotes sin frente o superficie minimos se fusionaron con su vecino, %d sin frente ni vecino se reubicaron con frente a calle (su sitio paso a cesion) y %d lotes mayores a %.0f m2 se partieron en lotes con frente propio." % (n_fus, n_reub, n_part, amax_l))
     if n_rec_g:
@@ -1529,17 +1656,51 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
     if fo_:
         obs.append("Lotes con fondo mayor a %.0f m: %d; el mayor es %s con %.2f m." % (P["lote_fondo_max"], len(fo_), fo_[0]["num"], fo_[0]["fondo"]))
     if n_cch or n_cch_q:
-        obs.append("Cesion: %d poligonos menores a %.0f m2 se integraron al lote o comercio vecino y su superficie se repuso junto a un parque (la cesion no cambia); %d quedaron sin integrar." % (n_cch, cmin_, n_cch_q))
+        obs.append("Cesion: %d poligonos menores a %.0f m2 se integraron al lote o comercio vecino y su superficie se repuso junto a un parque (la cesion no cambia); %d no tenian vecino y quedaron como isleta verde o sumados a la planta de tratamiento (siguen contando)." % (n_cch, cmin_, n_cch_q))
     if cuerdas:
         obs.append("Lotes en retorno: %d, cuerda de acceso vehicular minima %.2f m y media %.2f m (se pide al menos el frente minimo de %.2f m)." % (
             len(cuerdas), min(cuerdas), float(np.mean(cuerdas)), Z["frente"]))
     if acd:
+        from shapely.ops import nearest_points
         vb_c = vial.buffer(0.6)
         UAj = polis(unary_union([x.buffer(0.3) for x in acd]))  # poligonos de cesion contiguos cuentan como uno
         sf_c = [g for g in UAj if g.area >= max(cmin_, 60.0) and g.boundary.intersection(vb_c.buffer(0.3)).length < P["cesion_frente_min"]]
-        if sf_c:
-            obs.append("Cesion sin frente a calle: %d poligono(s) con %.2f m2 quedan detras de lotes o del lindero, con menos de %.0f m de frente a la vialidad; "
-                       "el municipio suele pedir acceso por via publica: prever un andador o canjear su posicion." % (len(sf_c), sum(g.area for g in sf_c), P["cesion_frente_min"]))
+        if not zr.is_empty:  # la franja de proteccion al otro lado del cauce no es parque: no pide acceso
+            sf_c = [g for g in sf_c if g.intersection(zr).area < 0.9 * g.area]
+        priv_ = unary_union([l["geom"] for l in lotes] + cb + cc + inu + ptar) if (lotes or cb or cc) else Polygon()
+        con_p, con_s, sin_a = [], [], []
+        for g in sf_c:
+            if any(g.distance(Point(q.coords[-1])) < 4.0 or g.distance(Point(q.coords[0])) < 4.0 for q in puentes):
+                con_p.append(g); continue  # ya llega un puente peatonal
+            a_, b_ = nearest_points(g.buffer(-0.5) if not g.buffer(-0.5).is_empty else g, calleS)
+            paso = LineString([a_.coords[0], b_.coords[0]])
+            if paso.length <= P["franja_alcance"] and (priv_.is_empty or paso.intersection(priv_).length < 0.3):
+                if not fed.is_empty and paso.intersects(fed):
+                    puentes.append(paso); con_p.append(g)  # puente peatonal declarado sobre el cauce
+                else:
+                    amen["ejes"].append(paso); con_s.append(g)  # sendero peatonal por area verde
+            else:
+                sin_a.append(g)
+        if con_p or con_s:
+            obs.append("Cesion sin frente a calle pero con acceso peatonal declarado: %d poligono(s), %.2f m2 (%d por puente peatonal sobre el cauce, %d por sendero en area verde). "
+                       "No tienen acceso vehicular; el puente es obra en zona federal y requiere permiso de la autoridad del agua. Confirmar con el municipio que la acepta como cesion." % (
+                           len(con_p) + len(con_s), sum(g.area for g in con_p + con_s), len(con_p), len(con_s)))
+        if sin_a:
+            obs.append("Cesion sin frente a calle y sin acceso: %d poligono(s) con %.2f m2 quedan detras de lotes o del lindero, con menos de %.0f m de frente a la vialidad y sin paso libre para un sendero; "
+                       "el municipio suele pedir acceso por via publica: prever un andador o canjear su posicion." % (len(sin_a), sum(g.area for g in sin_a), P["cesion_frente_min"]))
+    if str((P.get("_norma") or {}).get("estado") or P.get("estado") or "jalisco").lower() == "jalisco" and a_acd > 0:
+        # informativo: Pablo fija que todo lo verde cuenta en la cesion; aqui solo se avisa lo que un municipio podria no computar segun normas/jalisco.json
+        um_ = P["cesion_umbral_no_computa"]
+        ch_c = [g for g in polis(unary_union([x.buffer(0.05) for x in acd]).buffer(-0.05)) if g.area < um_] if acd else []
+        a_ch = sum(g.area for g in ch_c) + a_isl + a_cun
+        a_rb = UAc.intersection(zr).area if not zr.is_empty else 0.0
+        a_ch -= sum(g.intersection(zr).area for g in ch_c) if not zr.is_empty else 0.0
+        no_c = a_ch + a_rb + a_pt
+        if no_c > 1.0:
+            obs.append("Informativo (Jalisco, normas/jalisco.json, lista 'no_computa_cesion'): el programa cuenta todo lo verde en la cesion (%.2f m2, %.2f %%). Un municipio podria no computar %.2f m2: "
+                       "poligonos e isletas menores de %.0f m2, %.2f m2; franja de proteccion del cauce, %.2f m2; planta de tratamiento, %.2f m2. Sin ellos la cesion quedaria en %.2f m2 (%.2f %% del area bruta). "
+                       "Confirmarlo con el municipio antes del tramite; el calculo no se modifica." % (
+                           a_acd, 100 * a_acd / bruta, no_c, um_, a_ch, a_rb, a_pt, a_acd - no_c, 100 * (a_acd - no_c) / bruta))
     if cc:
         UAo = unary_union(acd + list(islas)).buffer(0.5) if (acd or islas) else Polygon()
         sin_v = sum(1 for g in cc if UAo.is_empty or g.boundary.intersection(UAo).length < 2.0)
@@ -1547,14 +1708,19 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
             obs.append("Casa club: %d se reubicaron en un lote que colinda con la cesion (su sitio original perdio el area verde vecina al cerrar el porcentaje de cesion)." % n_cc_mov)
         if sin_v:
             obs.append("Casa club: %d de %d no colindan con area de cesion (ningun lote apto la toca en su zona); reubicar a mano junto a un parque o franja verde." % (sin_v, len(cc)))
-    if n_integ or n_macro:
-        obs.append("Para no rebasar la cesion, %d retazos verdes se integraron al lote vecino y %d zonas quedaron sin calle que las sirva (%.2f m2): requieren un tren adicional." % (n_integ, n_macro, a_res))
+    if n_canje:
+        obs.append("Zonas sin calle: %d zona(s) con %.2f m2 no pudieron servirse con calle; pasaron a cesion (area verde al fondo) y la misma superficie salio de parques con frente a calle como %d lotes nuevos. "
+                   "La cesion no cambia, pero pierde frente a calle. Para dejarlas como zona sin servir: sin_servir_a_cesion = false." % (n_canje, a_canje, k_canje))
+    if n_integ or resid:
+        obs.append("Para no rebasar la cesion, %d retazos verdes se integraron al lote vecino y %d zonas quedaron sin calle que las sirva (%.2f m2): requieren un tren adicional." % (n_integ, len(resid), a_res))
     if campo.plano:
         obs.append("El DXF no trae curvas ni cotas con elevacion: se trazo como terreno plano.")
     dens = len(lotes) / (bruta / 1e4)
     if dens > Z["dens"]:
-        obs.append("Densidad de %.1f viviendas/ha rebasa el maximo de %d para %s." % (dens, Z["dens"], P["zona"]))
-    return dict(site=site, campo=campo, vias=vias, vial=vial, arroyo=arroyo, manzanas=manzanas, lotes=lotes, acd=acd, cb=cb, inu=inu, ptar=ptar, cc=cc,
+        obs.append("Densidad de %.1f viviendas/ha rebasa el maximo de %d para %s." % (dens, Z["dens"], rotulo_zona(P)))
+    if not zr.is_empty:
+        vial = vial.difference(zr.difference(calleS)).buffer(0)
+    return dict(puentes_viales=cruces_decl, site=site, campo=campo, vias=vias, vial=vial, arroyo=arroyo, manzanas=manzanas, lotes=lotes, acd=acd, cb=cb, inu=inu, ptar=ptar, cc=cc,
                 am=am, amen=amen, fed=fed, exc=exc0, a_bandas=a_bandas if not bandas.is_empty else 0.0, banda_min=banda_min, n_bandas=n_bandas, franja_lin=franja_lin,
                 glorieta=red.get("glorieta"), islas=list(islas) + list(islas_v), puentes=puentes, resid=resid, zr=zr, finales=finales, acceso=acceso, obs=obs, res=res, P=P)
 
@@ -1847,11 +2013,13 @@ def registrar_salidas(S, salidas):
     for n, xy in sorted(salidas.items()):
         p = site.exterior.interpolate(site.exterior.project(Point(xy)))
         if n == n1:
-            out.append(dict(numero=n, x=round(S["acceso"][0], 3), y=round(S["acceso"][1], 3), principal=True, dist_vialidad=0.0, via=None))
+            out.append(dict(numero=n, x=round(S["acceso"][0], 3), y=round(S["acceso"][1], 3), principal=True, dist_vialidad=0.0, via=None,
+                            rotulo="SALIDA %d" % n, ligada=True))
             continue
         d = float(calle.distance(p)) if not calle.is_empty else None
         v = min(S["vias"], key=lambda v: v["geom"].distance(p))["id"] if S["vias"] else None
-        out.append(dict(numero=n, x=round(p.x, 3), y=round(p.y, 3), principal=False, dist_vialidad=None if d is None else round(d, 2), via=v))
+        out.append(dict(numero=n, x=round(p.x, 3), y=round(p.y, 3), principal=False, dist_vialidad=None if d is None else round(d, 2), via=v,
+                        rotulo="SALIDA %d" % n, ligada=bool(d is not None and d < 1.0)))
         if Point(xy).distance(p) > 5.0:
             S["obs"].append("SALIDA %d: la marca esta a %.1f m del lindero; se llevo al punto mas cercano del poligono." % (n, Point(xy).distance(p)))
         if d is not None and d < 1.0:
@@ -1892,15 +2060,25 @@ def cortar_area(poly, a):
     return pt, poly.difference(pt)
 
 
+def rotulo_zona(P):
+    """Nombre legible de la zona para planos, cuadros y avisos: en Jalisco la clave (H4-U); en otro estado, el tipo de fraccionamiento y el estado."""
+    n = P.get("_norma") or {}
+    if n.get("estado") and n["estado"] != "jalisco" and n.get("nombre_tipo"):
+        return "%s (%s)" % (n["nombre_tipo"], n.get("nombre_estado") or n["estado"].title())
+    return P.get("zona_rotulo") or P["zona"]
+
+
 def puntaje(S, P):
     r = S["res"]
     b = r["bruta"]
     vend, vial = 100 * (r["habitacional"] + r["comercial"] + r.get("casa_club", 0.0)) / b, 100 * r["vialidad"] / b
     mt = (r.get("corte", 0.0) + r.get("relleno", 0.0)) / b  # m3 de terracerias de vialidad por m2 de predio
-    return vend - 1.5 * max(0.0, vial - P["meta_vialidad"][1]) - 3.0 * 100 * max(0.0, r["residual"]) / b - 12.0 * mt
+    inv = r.get("invade_restriccion", 0.0)  # cualquier ocupacion de zona federal o de su franja cuenta en contra
+    return vend - 1.5 * max(0.0, vial - P["meta_vialidad"][1]) - 3.0 * 100 * max(0.0, r["residual"]) / b - 12.0 * mt - (10.0 + 10.0 * 100 * inv / b if inv > 0.5 else 0.0)
 
 
 def optimizar(site, curvas, acceso, P):
+    P["zona_rotulo"] = rotulo_zona(P)  # queda en el estado (E["P"]["zona_rotulo"]) para que planos y memorias rotulen igual
     celda = P["celda"] or float(min(6.0, max(1.5, math.sqrt(site.area) / 160)))
     campo = T.Campo(site, curvas, celda)
     if acceso is None:
@@ -2088,7 +2266,7 @@ def _cerrar_y_ligar(site, campo, acceso, P, corr, fallas, terr):
         sys.exit("ERROR: con este predio (%.2f ha) y el lote tipo de %.2f x %.2f m (%s, minimo %.0f m2 y %.2f m de frente) no sale un fraccionamiento: %s. "
                  "El predio es muy chico, muy angosto o esta muy cortado por restricciones para alojar una calle con lotes y la cesion; "
                  "revise el poligono, la zona, el lote tipo o las secciones de calle.%s" % (
-                     site.area / 1e4, L["frente"], L["fondo"], P["zona"], Z["sup"], Z["frente"], det,
+                     site.area / 1e4, L["frente"], L["fondo"], rotulo_zona(P), Z["sup"], Z["frente"], det,
                      (" Trazas descartadas: " + "; ".join(fallas[:4]) + ".") if fallas else ""))
     return corr
 
@@ -2128,7 +2306,7 @@ def escribir_dxf(S, ent, ruta):
     vend = r_["habitacional"] + r_["comercial"] + r_["casa_club"]
     filas = [("CUADRO DE AREAS - %s" % S["P"]["proyecto"], None, None), ("CONCEPTO", "SUPERFICIE (m2)", "% BRUTA"),
              ("Area bruta del predio", b_, 100.0), ("Zona federal (cuerpo de agua) y afectaciones", r_["restriccion"], None),
-             ("Habitacional %s (%d lotes)" % (S["P"]["zona"], r_["lotes"]), r_["habitacional"], None), ("Comercial", r_["comercial"], None),
+             ("Habitacional %s (%d lotes)" % (rotulo_zona(S["P"]), r_["lotes"]), r_["habitacional"], None), ("Comercial", r_["comercial"], None),
              ("Casa club (privativa)", r_["casa_club"], None), ("VENDIBLE / PRIVATIVO", vend, None), ("Vialidad", r_["vialidad"], None),
              ("Infraestructura urbana", r_["infra"], None), ("AREA DE CESION (total)", r_["cesion"], None),
              ("   Franjas verdes entre trenes", r_["ces_franjas"], None), ("   Franja de 10 m tras la ribera", r_["ces_ribera"], None),
@@ -2178,6 +2356,12 @@ def escribir_dxf(S, ent, ruta):
         msp.add_circle((x_, y_), 2.0, dxfattribs={"layer": "ARBOLADO"})
     for g in S.get("puentes", []):
         msp.add_lwpolyline(list(g.coords), dxfattribs={"layer": "PUENTE-PEATONAL"})
+    if S.get("puentes_viales"):
+        doc.layers.add("PUENTE-VEHICULAR", color=1)
+        for g in S["puentes_viales"]:
+            msp.add_lwpolyline(list(g.coords), dxfattribs={"layer": "PUENTE-VEHICULAR"})
+            c_ = g.interpolate(0.5, normalized=True)
+            txt("PUENTE VEHICULAR (declarado)", c_.x, c_.y, 2.0, "PUENTE-VEHICULAR")
     for nom, capa, key in (("ACD", "ACD-CESION", "acd"), ("CB", "COMERCIAL", "cb"), ("INU", "INFRAESTRUCTURA", "inu"),
                            ("PTAR", "INFRAESTRUCTURA", "ptar"), ("CC", "CASA-CLUB", "cc"), ("AV", "ACD-CESION-ISLETA", "islas")):
         for i, g in enumerate(S[key]):
@@ -2287,6 +2471,10 @@ def escribir_png(S, ruta, cos=False):
         a = np.array(g.coords)
         ax.plot(a[:, 0], a[:, 1], color="#6b3f1d", lw=3.0, solid_capstyle="butt", zorder=6)
         ax.plot(a[:, 0], a[:, 1], color="#f2e2c4", lw=1.2, ls=(0, (2, 2)), zorder=7)
+    for g in S.get("puentes_viales", []):
+        a = np.array(g.coords)
+        ax.plot(a[:, 0], a[:, 1], color="#111111", lw=5.0, solid_capstyle="butt", zorder=6)
+        ax.plot(a[:, 0], a[:, 1], color="#f2c94c", lw=2.0, ls=(0, (3, 2)), zorder=7)
     ax.plot(*site.exterior.xy, color="k", lw=1.6)
     ax.plot(*S["acceso"], marker="^", color="#b3261e", ms=13)
     for q in S.get("salidas") or []:
@@ -2299,7 +2487,7 @@ def escribir_png(S, ruta, cos=False):
         Zn["cos"], format(round(Zn["cos"] * r["habitacional"], 2), ","), Zn["cus"], format(round(Zn["cus"] * r["habitacional"], 2), ","),
         format(round((1 - Zn["cos"]) * r["habitacional"], 2), ","))) if cos else (
         "%d lotes %s | habitacional %.1f %% | comercial %.1f %% | vialidad %.1f %% | cesion %.2f %% | zona federal %.1f %% | casa club (privativa) %.1f %% | vendible %.1f %% | sin servir %.1f %%" % (
-            r["lotes"], P["zona"], 100 * r["habitacional"] / b, 100 * r["comercial"] / b, 100 * r["vialidad"] / b, 100 * r["cesion"] / b,
+            r["lotes"], rotulo_zona(P), 100 * r["habitacional"] / b, 100 * r["comercial"] / b, 100 * r["vialidad"] / b, 100 * r["cesion"] / b,
             100 * r["restriccion"] / b, 100 * r["casa_club"] / b, 100 * (r["habitacional"] + r["comercial"] + r["casa_club"]) / b, 100 * r["residual"] / b))
     tr_ = S.get("terreno") or {}
     ax.set_title("%s - traza %s - %.2f ha - terreno: %s (pendiente media %.1f %%)\n%s" % (
@@ -2313,6 +2501,8 @@ def escribir_png(S, ruta, cos=False):
            Patch(fc="none", ec="#1f5c2e", ls="--", label="Franja de %g m tras la ribera (cesion)" % P["franja_restriccion"]), Patch(fc="#6b3f1d", label="Puente peatonal")]
     if S["resid"]:
         ley.append(Patch(fc="#f7f7f7", ec="#999999", hatch="///", label="Zona sin calle que la sirva"))
+    if S.get("puentes_viales"):
+        ley.append(Patch(fc="#f2c94c", ec="#111111", label="Puente vehicular declarado"))
     am_l = S.get("amen") or {}
     fuera_l = (["Cuerpo de agua", "Franja de"] if S["fed"].is_empty else []) + ([] if S.get("puentes") else ["Puente"]) + \
               ([] if (am_l.get("canchas") and not cos) else ["Cancha"]) + ([] if (am_l.get("estac") and not cos) else ["Estacionamiento"]) + \
@@ -2385,7 +2575,7 @@ def escribir_xlsx(S, corr, ruta):
     wr = wb.active; wr.title = "RESUMEN"
     wl, wm, wu, wv, wc, wp, wo = (wb.create_sheet(n) for n in ("LOTES", "MANZANAS", "ACD_CB", "VIALIDADES", "COMPARATIVO", "PARAMETROS", "OBSERVACIONES"))
     hoja(wp, "PARAMETROS (editables en azul; volver a correr el motor para aplicar)", ["Parametro", "Valor"], [46, 18])
-    pr = [("Zona", P["zona"]), ("Superficie minima de lote (m2)", Zn["sup"]), ("Frente minimo de lote (m)", Zn["frente"]), ("COS", Zn["cos"]), ("CUS", Zn["cus"]),
+    pr = [("Zona", rotulo_zona(P)), ("Superficie minima de lote (m2)", Zn["sup"]), ("Frente minimo de lote (m)", Zn["frente"]), ("COS", Zn["cos"]), ("CUS", Zn["cus"]),
           ("Lote tipo: frente (m)", P["lote"]["frente"]), ("Lote tipo: fondo (m)", P["lote"]["fondo"]),
           ("Meta vendible minima (%)", P["meta_vendible"][0]), ("Meta vendible maxima (%)", P["meta_vendible"][1]),
           ("Meta vialidad minima (%)", P["meta_vialidad"][0]), ("Meta vialidad maxima (%)", P["meta_vialidad"][1]),
@@ -2417,7 +2607,8 @@ def escribir_xlsx(S, corr, ruta):
     hoja(wu, "AREAS DE CESION Y COMERCIO", ["Clave", "Uso", "Superficie (m2)"], [12, 34, 16])
     r = 5
     for nom, uso, key in (("ACD", "Area de cesion para destinos", "acd"), ("CB", "Comercio barrial", "cb"), ("INU", "Infraestructura urbana", "inu"),
-                          ("PTAR", "Planta de tratamiento (dentro de la cesion)", "ptar"), ("CC", "Casa club (area privativa)", "cc"), ("AV", "Isleta verde (parte de la cesion)", "islas")):
+                          ("PTAR", "Planta de tratamiento (dentro de la cesion)", "ptar"), ("CC", "Casa club (area privativa)", "cc"), ("AV", "Isleta verde (parte de la cesion)", "islas"),
+                          ("SS", "Zona sin calle que la sirva", "resid")):
         for i, g in enumerate(S[key]):
             fila(wu, r, ["%s-%02d" % (nom, i + 1), uso, round(g.area, 2)]); r += 1
     uu = max(r - 1, 5)
@@ -2448,15 +2639,15 @@ def escribir_xlsx(S, corr, ruta):
     fl = [("Area bruta", round(R["bruta"], 2), None, None),
           ("Zona federal (cuerpo de agua) y afectaciones", round(R["restriccion"], 2), None, None),
           ("Area neta", "=ROUND(B5-B6,2)", None, None),
-          ("Habitacional (%s)" % P["zona"], "=LOTES!C%d" % (ul + 1), None, None),
+          ("Habitacional (%s)" % rotulo_zona(P), "=LOTES!C%d" % (ul + 1), None, None),
           ("Comercial (CB)", "=ROUND(%s,2)" % sm("CB"), None, None),
           ("Vendible / privativo (habitacional + comercial + casa club)", "=ROUND(B8+B9+%s,2)" % sm("CC"), "=PARAMETROS!B12", "=PARAMETROS!B13"),
-          ("Vialidad", round(R["vialidad"], 2), "=PARAMETROS!B14", "=PARAMETROS!B15"),
+          ("Vialidad (incluye puentes declarados)", "=ROUND(B5-B6-B8-B9-B12-B13-B14-B16,2)", "=PARAMETROS!B14", "=PARAMETROS!B15"),
           ("Cesion para destinos (franjas, parques, ribera, isletas y planta de tratamiento)", "=ROUND(%s+%s+%s,2)" % (sm("ACD"), sm("PTAR"), sm("AV")), "=PARAMETROS!B16", None),
           ("Infraestructura urbana", "=ROUND(%s,2)" % sm("INU"), None, None),
           ("Casa club (privativa, ya sumada en lo vendible)", "=ROUND(%s,2)" % sm("CC"), None, None),
           ("Isletas verdes (ya sumadas en la cesion)", "=ROUND(%s,2)" % sm("AV"), None, None),
-          ("Zonas sin calle que las sirva", "=ROUND(B5-B6-B8-B9-B11-B12-B13-B14,2)", None, None)]
+          ("Zonas sin calle que las sirva", "=ROUND(%s,2)" % sm("SS"), None, None)]
     for i, (c, v, lo, hi) in enumerate(fl):
         rr_ = 5 + i
         est = ""

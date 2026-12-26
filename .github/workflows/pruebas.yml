@@ -26,6 +26,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
       - name: Compilar los programas
-        run: python -m py_compile motor.py trazo_organico.py planos.py memorias.py revisar_laminas.py
+        run: python -m py_compile motor.py trazo_organico.py planos.py memorias.py revisar_laminas.py entradas.py fraccionar.py normas.py
       - name: Pruebas rapidas
         run: python -m pytest -m "not slow"

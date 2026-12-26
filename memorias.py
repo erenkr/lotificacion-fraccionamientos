@@ -684,7 +684,7 @@ def cuadros(E, Q, ruta):
         fila(wg, 5 + i, [c, v, "=B%d/$B$5" % (5 + i)], pct=(2,))
     fila(wg, 15, ["TOTAL (restriccion + usos)", "=ROUND(B6+SUM(B8:B14),2)", "=B15/$B$5"], negr=True, pct=(2,))
     fila(wg, 16, ["Diferencia contra el area bruta", "=ROUND(B5-B15,2)"])
-    fila(wg, 18, ["Cesion requerida (16 % del area bruta)", "=ROUND(B5*0.16,2)"]); fila(wg, 19, ["Cesion del proyecto", "=B13", "=B19/$B$5"], pct=(2,))
+    fila(wg, 18, ["Cesion requerida (%s %% del area bruta, segun la norma aplicada)" % ("%g" % round(float(E["P"].get("cesion_pct", 16.0)), 2)), "=ROUND(B5*%s/100,2)" % repr(round(float(E["P"].get("cesion_pct", 16.0)), 4))]); fila(wg, 19, ["Cesion del proyecto", "=B13", "=B19/$B$5"], pct=(2,))
     fila(wg, 20, ["Vendible / privativo (habitacional + casa club + comercio)", "=ROUND(B8+B9+B10,2)", "=B20/$B$5"], pct=(2,))
     fila(wg, 21, ["Numero de lotes habitacionales", "='Habitacional'!B%d" % (uh + 1)])
     wb.save(ruta)
@@ -696,8 +696,11 @@ def main():
     a = ap.parse_args()
     E = pickle.load(open(a.estado, "rb"))
     Q = dict(PL.DEF)
-    if a.params:
-        Q.update(json.load(open(a.params, encoding="utf-8")))
+    U_ = json.load(open(a.params, encoding="utf-8")) if a.params else {}
+    Q.update(U_)
+    for k_ in ("pavimento", "geocelda"):  # si el usuario no lo indica aqui, se hereda el que uso la lotificacion
+        if k_ not in U_ and k_ in E["P"]:
+            Q[k_] = E["P"][k_]
     os.makedirs(a.out, exist_ok=True)
     base = os.path.join(a.out, E["P"]["proyecto"].replace(" ", "_"))
     nodos, segs, ady = PL.red(E, Q)

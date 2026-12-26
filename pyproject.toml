@@ -1,7 +1,7 @@
 [project]
 name = "lotificacion-fraccionamientos"
-version = "0.1.0"
-description = "Lotificación, planos de urbanización y memorias de cálculo de un fraccionamiento a partir de un DXF (anteproyecto, criterios de Jalisco)"
+version = "0.2.0"
+description = "Lotificación, planos de urbanización y memorias de cálculo de un fraccionamiento a partir de un DXF (anteproyecto; criterios de Jalisco y de otros estados en normas/)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -24,7 +24,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["motor", "trazo_organico", "planos", "memorias", "revisar_laminas", "entradas", "fraccionar"]
+py-modules = ["motor", "trazo_organico", "planos", "memorias", "revisar_laminas", "entradas", "fraccionar", "normas"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

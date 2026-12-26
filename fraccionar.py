@@ -30,7 +30,7 @@ import entradas as EN  # noqa: E402
 ETAPAS = ["lotificacion", "planos", "memorias", "paquete"]
 TITULOS = dict(lotificacion="Lotificacion", planos="Planos de urbanizacion", memorias="Memorias y cuadros", paquete="Paquete de entrega")
 CARPETAS = ["01_Planos_PDF", "02_Planos_DXF", "03_Memorias_de_calculo", "04_Cuadros_de_areas", "05_Programas"]
-PROGRAMAS = ["fraccionar.py", "entradas.py", "motor.py", "trazo_organico.py", "planos.py", "memorias.py", "requirements.txt"]
+PROGRAMAS = ["fraccionar.py", "entradas.py", "motor.py", "trazo_organico.py", "planos.py", "memorias.py", "normas.py", "revisar_laminas.py", "requirements.txt"]
 TIEMPOS_OMISION = dict(planos=75.0, memorias=30.0, paquete=3.0)
 AVISO_ANTEPROYECTO = ("Esto es un ANTEPROYECTO. Los resultados son un punto de partida y deben ser revisados, corregidos y firmados por los profesionales "
                       "responsables antes de cualquier trámite u obra.")
@@ -680,13 +680,19 @@ def asistente(dxf=None, entrada=input, decir=print, destino=None):
         if not EN.es_jalisco(est) and EN._plano(est) != EN._plano(estados[0]):
             decir("   Aviso: se calculara con los criterios de %s; revise frentes, superficies y cesion contra la ley de %s." % (estados[0], est))
     v[("normativa", "estado")] = est
-    tipos = EN.catalogo_tipos()
-    if tipos:
-        v[("normativa", "tipo_fraccionamiento")] = preguntar("   Tipo de fraccionamiento", om=tipos[0], opciones=[(t, "") for t in tipos])
+    tipos = EN.catalogo_tipos(est)
     Z = M.ZONAS
-    zona = preguntar("4. Zona", om=M.DEF["zona"], opciones=[(k, "frente minimo %g m, superficie minima %g m2" % (z["frente"], z["sup"])) for k, z in Z.items()])
-    v[("normativa", "zona")] = zona
-    z = Z[zona]
+    if tipos:  # otro estado: el tipo de fraccionamiento de su ley fija los minimos; no se pregunta la zona de Jalisco
+        tipo = preguntar("4. Tipo de fraccionamiento segun la ley de %s" % est, om=tipos[0], opciones=[(t, "") for t in tipos])
+        v[("normativa", "tipo_fraccionamiento")] = tipo
+        fmin_, smin_ = EN.minimos_del_estado(est, tipo)
+        z = dict(frente=fmin_ if fmin_ else 6.0, sup=smin_ if smin_ else 90.0)
+        if not fmin_ or not smin_:
+            decir("   Aviso: la norma capturada de %s no trae frente o superficie minima para ese tipo; se proponen %g m y %g m2. Confirmelos en la ley." % (est, z["frente"], z["sup"]))
+    else:
+        zona = preguntar("4. Zona", om=M.DEF["zona"], opciones=[(k, "frente minimo %g m, superficie minima %g m2" % (z["frente"], z["sup"])) for k, z in Z.items()])
+        v[("normativa", "zona")] = zona
+        z = Z[zona]
     fr = preguntar("5. Frente del lote tipo, en metros (minimo %g)" % z["frente"], om="%g" % z["frente"], validar=numero(z["frente"], 100))
     fmin = math.ceil(z["sup"] / fr * 100 - 1e-6) / 100
     fo = preguntar("   Fondo del lote tipo, en metros (minimo %g para cumplir %g m2)" % (fmin, z["sup"]), om="%g" % max(fmin, 15.0), validar=numero(z["sup"] / fr - 1e-9, 200))

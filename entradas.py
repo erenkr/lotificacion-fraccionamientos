@@ -86,26 +86,45 @@ CLAVES_NORMATIVA = ("estado", "tipo_fraccionamiento")
 
 
 def catalogo_estados():
-    """Estados que el motor sabe aplicar. Si el motor no trae catalogo, solo Jalisco (criterio con que nacio el programa)."""
-    M = _motor()
-    for nombre in ("ESTADOS", "NORMAS", "NORMATIVA", "NORMATIVAS", "CRITERIOS_ESTADO"):
-        c = getattr(M, nombre, None)
-        if isinstance(c, dict) and c:
-            return list(c)
-    return ["Jalisco"]
+    """Estados con norma capturada en la carpeta normas/ (Jalisco primero, que es el criterio por omision)."""
+    try:
+        import normas
+        nombres = [normas.cargar(e).get("estado") or e for e in normas.listar_estados()]
+    except Exception:
+        nombres = []
+    nombres = sorted(set(nombres), key=lambda n: (_plano(n) != "jalisco", _plano(n)))
+    return nombres or ["Jalisco"]
 
 
-def catalogo_tipos():
-    M = _motor()
-    for nombre in ("TIPOS_FRACCIONAMIENTO", "TIPOS", "TIPOS_FRACC"):
-        c = getattr(M, nombre, None)
-        if isinstance(c, (dict, list, tuple)) and c:
-            return list(c)
-    return []
+def catalogo_tipos(estado=None):
+    """Tipos de fraccionamiento que define la ley del estado. En Jalisco el tipo lo da la zona (H1-U a H4-U)."""
+    if es_jalisco(estado):
+        return []
+    try:
+        import normas
+        t = normas.cargar(estado).get("tipos") or {}
+        return list(t) if isinstance(t, dict) else [x.get("clave") for x in t if x.get("clave")]
+    except Exception:
+        return []
+
+
+def minimos_del_estado(estado, tipo):
+    """Frente y superficie minimos de lote segun la norma del estado y tipo (None si la norma no los trae)."""
+    try:
+        import normas
+        M = _motor()
+        z = normas.aplicar(dict(M.DEF), estado, tipo or None, usuario={}, zonas=M.ZONAS).get("zona_motor") or {}
+        return z.get("frente"), z.get("sup")
+    except (Exception, SystemExit):
+        return None, None
 
 
 def motor_aplica_estado():
-    return "estado" in _motor().DEF
+    try:
+        import normas
+        return bool(normas.listar_estados())
+    except Exception:
+        return False
 
 
 def _plano(s):
@@ -559,7 +578,7 @@ def interpretar(datos, formato, ruta="parametros", datos_planos=None, ruta_plano
             capa = info.pop("geocelda_capa", omision_planos().get("geocelda") or "base")
             P["geocelda"] = capa if lleva else None
         for k in CLAVES_NORMATIVA:
-            if isinstance(info.get(k), str) and info[k].strip() and motor_aplica_estado():
+            if isinstance(info.get(k), str) and info[k].strip() and motor_aplica_estado() and not es_jalisco(info.get("estado")):
                 L[k] = info[k].strip()
     else:
         dl, dp = dict(datos), dict(datos_planos or {})
@@ -605,6 +624,20 @@ def interpretar(datos, formato, ruta="parametros", datos_planos=None, ruta_plano
         else:
             avisos.append("Estado \"%s\": esta version del programa solo trae los criterios de Jalisco (Reglamento Estatal de Zonificacion). "
                           "Se calculo con ellos; revise frentes, superficies y cesion contra la ley de %s." % (estado, estado))
+    if not es_jalisco(estado) and motor_aplica_estado() and _plano(estado) in [_plano(e) for e in estados]:
+        tps = catalogo_tipos(estado)
+        tp = info.get("tipo_fraccionamiento") or ""
+        if tp and tps and _plano(tp) not in [_plano(t) for t in tps]:
+            errs.append(_desconocido("el tipo de fraccionamiento", tp, tps, "[normativa] en %s" % arch))
+        fmin, smin = minimos_del_estado(estado, tp)
+        fr, fo = _sacar(L, "lote.frente", omision_lotificacion()["lote"]["frente"]), _sacar(L, "lote.fondo", omision_lotificacion()["lote"]["fondo"])
+        if _es_num(fr) and _es_num(fo) and fr > 0 and fo > 0:
+            if _es_num(fmin) and fr < fmin - 1e-9:
+                errs.append("%s: el lote tipo tiene %.2f m de frente y la norma de %s pide %.2f m como minimo para ese tipo de fraccionamiento." % (arch, fr, estado, fmin))
+            elif _es_num(smin) and fr * fo < smin - 1e-6:
+                errs.append("%s: el lote tipo de %.2f x %.2f m tiene %.2f m2 y la norma de %s pide %.2f m2 como minimo para ese tipo de fraccionamiento." % (arch, fr, fo, fr * fo, estado, smin))
+        avisos.append("Criterios de %s: se aplican los datos capturados en normas/ con su articulo y liga; los que la fuente no trae quedan con los valores por omision y salen "
+                      "en las observaciones. Confirme la norma estatal y la municipal antes de un tramite." % estado)
     Z = _motor().ZONAS
     zona = L.get("zona", omision_lotificacion()["zona"])
     revisa_zona = es_jalisco(estado) or not motor_aplica_estado()

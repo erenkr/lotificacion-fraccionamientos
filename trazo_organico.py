@@ -135,6 +135,10 @@ def leer_dxf(ruta, P):
     lim = max(grupo, key=lambda e: Polygon([q[:2] for q in e["pts"]]).area)
     crudo = Polygon([q[:2] for q in lim["pts"]])
     site = crudo.buffer(0)
+    bx_ = crudo.bounds if not crudo.is_empty else (0, 0, 0, 0)
+    if (not polis(site) or site.area < 1.0) and -180 <= bx_[0] and bx_[2] <= 180 and -90 <= bx_[1] and bx_[3] <= 90 and (bx_[2] - bx_[0]) > 0:
+        sys.exit("ERROR: el dibujo parece estar en coordenadas geograficas (grados de longitud y latitud): el predio mide %.5f x %.5f unidades. "
+                 "El programa trabaja en metros: exporte el levantamiento en coordenadas UTM (metros) y vuelva a guardar el DXF." % (bx_[2] - bx_[0], bx_[3] - bx_[1]))
     if not polis(site) or site.area < 1.0:
         sys.exit("ERROR: el poligono del predio (capa %s) no encierra superficie; revise que el lindero este cerrado y no sea una linea doblada sobre si misma." % lim["capa"])
     site = max(polis(site), key=lambda g: g.area)
@@ -142,8 +146,9 @@ def leer_dxf(ruta, P):
         print("  aviso: el lindero se cruza a si mismo; se uso la parte mayor (%.2f m2). Revise el poligono en el DXF." % site.area, file=sys.stderr)
     mnx_, mny_, mxx_, mxy_ = site.bounds
     if site.area > 2.5e7 or max(mxx_ - mnx_, mxy_ - mny_) > 2.0e4:
-        sys.exit("ERROR: el predio mide %.0f m2 (%.0f x %.0f): el dibujo parece estar en milimetros o centimetros. Escale el DXF a metros y vuelva a correr." % (
-            site.area, mxx_ - mnx_, mxy_ - mny_))
+        sys.exit("ERROR: el predio mide %.0f m2 (%.0f x %.0f): el dibujo no esta en metros. Si esta en milimetros mediria %.2f ha: escale todo el dibujo por 0.001; "
+                 "si esta en centimetros mediria %.2f ha: escale por 0.01 (orden ESCALA, punto base 0,0). Guarde de nuevo y vuelva a correr." % (
+            site.area, mxx_ - mnx_, mxy_ - mny_, site.area / 1e6 / 1e4, site.area / 1e4 / 1e4))
     if site.area < 1000.0:
         print("  aviso: el predio mide solo %.2f m2; confirme que el DXF esta dibujado en metros." % site.area, file=sys.stderr)
     print("  poligono del predio: capa %s (%s), %.2f m2; %d polilineas cerradas mas no se usaron como predio (%d de ellas con elevacion)%s." % (

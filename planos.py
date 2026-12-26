@@ -1329,11 +1329,11 @@ def cad_de(v, s_):
 
 def red(E, Q):
     nombrar(E)
-    if Q.get("nombres"):  # nombres de calle elegidos por el usuario, en el orden CALLE 1, CALLE 2, ...
+    if Q.get("nombres") or Q.get("nombre_avenida"):  # nombres elegidos por el usuario, en el orden CALLE 1, CALLE 2, ...
         mapa = {}
         for v in E["vias"]:
             c = v["calle"]
-            if c.startswith("CALLE ") and c not in mapa:
+            if Q.get("nombres") and c.startswith("CALLE ") and c not in mapa:
                 n = int(c.split()[1]) - 1
                 mapa[c] = Q["nombres"][n] if n < len(Q["nombres"]) else c
         if Q.get("nombre_avenida"):
@@ -4494,9 +4494,12 @@ def main():
     a = ap.parse_args()
     E = pickle.load(open(a.estado, "rb"))
     Q = dict(DEF)
-    if a.params:
-        import json
-        Q.update(json.load(open(a.params, encoding="utf-8")))
+    import json
+    U_ = json.load(open(a.params, encoding="utf-8")) if a.params else {}
+    Q.update(U_)
+    for k_ in ("pavimento", "geocelda"):  # si el usuario no lo indica aqui, se hereda el que uso la lotificacion
+        if k_ not in U_ and k_ in E["P"]:
+            Q[k_] = E["P"][k_]
     ent = None
     if a.dxf:  # dibujo original como fondo tenue
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -19,7 +19,7 @@ nombre = "EJEMPLO"
 # ---------------------------------------------------------------- ESTADO, TIPO DE FRACCIONAMIENTO Y ZONA
 # La zona fija el frente y la superficie minimos del lote.
 [normativa]
-# Estado de la Republica cuyos criterios se aplican. Disponibles en esta version: Jalisco. Por omision: "Jalisco"
+# Estado de la Republica cuyos criterios se aplican. Disponibles en esta version: Jalisco, Aguascalientes, Chihuahua, Guanajuato, Michoacan, Nayarit, Nuevo Leon, Queretaro. Por omision: "Jalisco"
 estado = "Jalisco"
 # Tipo de fraccionamiento segun la ley del estado. Deje "" para el habitacional urbano de la zona. Por omision: ""
 tipo_fraccionamiento = ""

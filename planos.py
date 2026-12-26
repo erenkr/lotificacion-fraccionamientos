@@ -244,10 +244,40 @@ def polis(g):
     return [x for x in getattr(g, "geoms", []) if x.geom_type == "Polygon" and not x.is_empty]
 
 
-# ------------------------------------------------------------------ lienzo: mismas primitivas a DXF y a PNG
-MARGEN_LAMINA = 12.0  # del contenido al marco de la lamina (m de dibujo)
-SEP_PIE = 8.0  # separacion minima entre el pie de plano y cualquier cosa dibujada
-ANCHO_CAR = 0.62  # ancho medio de un caracter en veces la altura del texto (estimacion para cajas)
+# ------------------------------------------------------------------ lienzo: mismas primitivas a DXF, PNG y PDF
+# La planta se dibuja en metros reales (coordenadas del predio). Cuadros, notas, detalles y pie de plano se dibujan
+# como en papel (milimetros a 1:1000) y al componer la lamina se llevan a la escala elegida, de modo que impresos
+# miden siempre lo mismo sea cual sea la escala de la planta.
+FORMATOS = [(900.0, 600.0), (1200.0, 900.0), (1500.0, 900.0), (1800.0, 900.0)]  # hojas apaisadas, mm; si nada cabe se alarga el rollo de 90
+ESCALAS = [500, 750, 1000, 1250, 1500, 2000]  # escalas normalizadas de la planta
+ESCALAS_EXTRA = [2500, 3000, 4000, 5000]  # solo para predios que no caben a 1:2000 en la hoja mas grande
+ESCALAS_DETALLE = [1000, 750, 500]  # perfiles y secciones tipo (lo dibujado fuera de la planta)
+MARGEN_LAMINA = 10.0  # mm de papel de la orilla de la hoja al marco (el doble a la izquierda, para encuadernar)
+FRANJA = 180.0  # mm de ancho de la columna derecha: croquis, norte, simbologia, cuadros y pie de plano
+ORILLA = 3.0  # mm libres por dentro de la columna derecha
+SEP = 6.0  # mm entre bloques
+ORILLA_PLANTA = 5.0  # mm alrededor de la planta; hasta ahi llega el dibujo original de fondo
+TEXTO_MIN = 2.0  # mm: altura minima de texto impreso
+TOL_TEXTO = 0.80  # un texto que queda entre 80 % y 100 % del minimo se sube al minimo; mas chico se avisa
+ANCHO_CAR = 0.62  # ancho medio de un caracter en veces la altura del texto (Arial con factor de ancho 0.85)
+ESTILO_TEXTO, FUENTE_DXF, FACTOR_ANCHO = "ROTULO", "arial.ttf", 0.85
+ALIAS_CAPA = {"MARCO": "LAM-MARCO", "PIE-DE-PLANO": "LAM-PIE", "CUADRO": "LAM-CUADRO", "NOTAS": "LAM-NOTAS"}  # nombre con el que la capa sale al DXF
+ORDEN_JUEGO = ["LOT-01", "ACD-01", "VTRA-01", "N-R-01", "PAV-01", "AP-01", "DS-01", "ESC-01", "MT-01", "BT-01", "AL-01"]
+SIMBOLOS = {  # capa: descripcion para la simbologia (solo capas con lineas o circulos en la planta)
+    "POLIGONO": "Limite del predio", "BASE-PARAMENTO": "Paramento (limite de manzana)", "BASE-GUARNICION": "Guarnicion", "BASE-LOTES": "Lindero de lote",
+    "BASE-CESION": "Area de cesion", "BASE-AGUA": "Zona federal", "00-ORIGINAL": "Dibujo original (fondo)",
+    "LOT-VERTICE": "Vertice del poligono", "ACD-LIMITE": "Area de cesion para destinos",
+    "VIAL-EJE": "Eje de vialidad", "VIAL-EJE-BASE": "Eje de vialidad", "VIAL-RADIO": "Radio de retorno o glorieta", "VIAL-CADENAMIENTO": "Cadenamiento a cada 20 m",
+    "RAS-EJE": "Eje con rasante propuesta", "RAS-COTA": "Cota de rasante",
+    "DS-TUBERIA": "Atarjea o colector", "DS-POZO": "Pozo de visita", "DS-FLECHA": "Sentido del flujo", "DS-EMISOR": "Emisor", "DS-IMPULSION": "Linea a presion",
+    "DS-COLECTOR-FRANJA": "Colector por franja de servicio", "DS-CARCAMO": "Carcamo de bombeo", "DS-DESCARGA": "Descarga domiciliaria",
+    "AP-TUBERIA": "Tuberia de agua potable", "AP-CRUCERO": "Crucero", "AP-TANQUE": "Tanque de regulacion", "AP-TOMA": "Toma domiciliaria", "AP-VALVULA": "Valvula",
+    "RE-MEDIA-TENSION": "Linea de media tension", "RE-TRANSFORMADOR": "Transformador", "RE-REGISTRO-MT": "Registro de media tension",
+    "RE-BAJA-TENSION": "Circuito de baja tension", "RE-REGISTRO-BT": "Registro de baja tension", "RE-ACOMETIDA-BT": "Acometida a lote",
+    "AL-LUMINARIA": "Luminaria", "AL-CIRCUITO": "Circuito de alumbrado", "AL-MEDICION": "Medicion de alumbrado",
+    "ESC-CALLE": "Escurrimiento por la calle", "ESC-TERRENO": "Escurrimiento por el terreno", "ESC-PUNTO-BAJO": "Punto bajo (boca de tormenta)"}
+ACI_RGB = {1: "#d62728", 2: "#b8a200", 3: "#3a9a3a", 4: "#17a2b8", 5: "#1f5fd0", 6: "#c0399f", 7: "#111111", 8: "#8c8c8c", 9: "#c4c4c4",
+           30: "#ff7f0e", 140: "#4a6fa5", 200: "#7b4fa3", 34: "#8a5a2b"}
 
 
 def caja_texto(s, x, y, h, al="MC", rot=0.0):
@@ -259,22 +289,118 @@ def caja_texto(s, x, y, h, al="MC", rot=0.0):
     return (min(p[0] for p in px), min(p[1] for p in px), max(p[0] for p in px), max(p[1] for p in px))
 
 
+def rect_texto(s, x, y, h, al="MC", rot=0.0, holgura=0.0):
+    """Rectangulo girado (Polygon) que ocupa un texto; sirve para probar si dos rotulos se enciman o si uno cabe en un lote."""
+    w = max(len(str(s)), 1) * h * ANCHO_CAR
+    xi = {"ML": 0.0, "MC": -w / 2, "MR": -w}[al]
+    c, s_ = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    d = holgura
+    return Polygon([(x + u * c - v * s_, y + u * s_ + v * c) for u, v in ((xi - d, -h / 2 - d), (xi + w + d, -h / 2 - d), (xi + w + d, h / 2 + d), (xi - d, h / 2 + d))])
+
+
 def traslape(a, b, tol=0.05):
     """True si dos cajas (x0, y0, x1, y1) se enciman; tocarse por la orilla no cuenta."""
     return a[0] < b[2] - tol and b[0] < a[2] - tol and a[1] < b[3] - tol and b[1] < a[3] - tol
 
 
 def crecer(c, d):
-    """La caja c agrandada d metros por cada lado (d negativo la encoge)."""
+    """La caja c agrandada d por cada lado (d negativo la encoge)."""
     return (c[0] - d, c[1] - d, c[2] + d, c[3] + d)
 
 
+def _envolvente(cajas):
+    return (min(c[0] for c in cajas), min(c[1] for c in cajas), max(c[2] for c in cajas), max(c[3] for c in cajas))
+
+
+def tipo_linea(capa):
+    """Tipo de linea de una capa: los ejes van con linea de centro; lo demas, continua."""
+    return "CENTER" if capa.endswith(("-EJE", "-EJE-BASE")) else "CONTINUOUS"
+
+
+def grosor_linea(capa):
+    """Grosor de impresion de la capa en centesimas de milimetro."""
+    if capa == "MARCO":
+        return 70
+    if capa == "POLIGONO" or capa.startswith(("AP-TUB", "DS-TUB", "RE-MEDIA", "RE-BAJA", "AL-CIRC", "VIAL-EJE", "RAS-RASANTE", "RAS-EJE", "ACD-LIMITE", "DS-EMISOR", "DS-IMPULSION", "DS-COLECTOR")):
+        return 50
+    if capa == "00-ORIGINAL":
+        return 9
+    if capa.startswith("BASE") or capa in ("RAS-RETICULA", "HOJA"):
+        return 13
+    if capa in ("CUADRO", "NOTAS"):
+        return 18
+    return 25
+
+
+def _acomodar(W, H, pw, ph, h_fijo, h_pie, bl, modo):
+    """Acomodo de una lamina en milimetros de papel, con el origen en la esquina de arriba a la izquierda del marco.
+    W, H: marco. pw, ph: planta. h_fijo: alto de lo que encabeza la columna derecha. h_pie: alto del pie de plano.
+    bl: [(ancho, alto)] de cuadros, notas y detalles, en su orden. modo 'col': lo que no cabe en la columna derecha va en
+    columnas a la derecha de la planta y luego en filas debajo de ella; modo 'fila': al reves.
+    Devuelve (posicion de la planta, {indice: (x, y)}) o None si no cabe."""
+    A = W - FRANJA
+    P = ORILLA_PLANTA
+    if pw + 2 * P > A or ph + 2 * P > H:
+        return None
+    pos, resto = {}, []
+    yf, y_lim = ORILLA + h_fijo, H - ORILLA - h_pie - SEP
+    for i, (w, h) in enumerate(bl):
+        if w <= FRANJA - 2 * ORILLA + 1e-6 and yf + h <= y_lim + 1e-6:
+            pos[i] = (A + ORILLA, yf); yf += h + SEP
+        else:
+            resto.append(i)
+    xd, yd = P + pw + SEP, P + ph + SEP  # donde empieza lo que va a la derecha y lo que va debajo de la planta
+    if modo == "col":
+        regs = [["col", xd, P, A - P, H - P, []], ["fila", P, yd, P + pw, H - P, []]]
+    else:
+        regs = [["fila", P, yd, A - P, H - P, []], ["col", xd, P, A - P, P + ph, []]]
+    for i in resto:
+        w, h = bl[i]
+        puesto = False
+        for tipo, x0, y0, x1, y1, pistas in regs:  # pista: [inicio, grueso, avance] de una columna o una fila
+            a, b = (w, h) if tipo == "col" else (h, w)  # a: a lo ancho de la pista; b: a lo largo
+            ini, fin, lo, hi = (x0, x1, y0, y1) if tipo == "col" else (y0, y1, x0, x1)
+            for k, t in enumerate(pistas):
+                cabe = a <= t[1] + 1e-6 or (k == len(pistas) - 1 and t[0] + a <= fin + 1e-6)
+                if cabe and t[2] + b <= hi + 1e-6:
+                    t[1] = max(t[1], a)
+                    pos[i] = (t[0], t[2]) if tipo == "col" else (t[2], t[0])
+                    t[2] += b + SEP; puesto = True
+                    break
+            if not puesto:
+                n0 = pistas[-1][0] + pistas[-1][1] + SEP if pistas else ini
+                if n0 + a <= fin + 1e-6 and lo + b <= hi + 1e-6:
+                    pistas.append([n0, a, lo + b + SEP])
+                    pos[i] = (n0, lo) if tipo == "col" else (lo, n0)
+                    puesto = True
+            if puesto:
+                break
+        if not puesto:
+            return None
+    # la planta se centra en el hueco que le queda
+    cols = [r for r in regs if r[0] == "col"][0][5]
+    filas = [r for r in regs if r[0] == "fila"][0][5]
+    px = P if cols else (A - pw) / 2
+    py = P if filas else (H - ph) / 2
+    if modo == "col" and cols and filas:
+        py = P
+    return (px, py), pos
+
+
 class Plano:
+    juego = None  # si hay un Juego abierto, guardar() solo apunta la lamina y el juego la emite al final con su numero "n de N"
+
     def __init__(self, clave, titulo, E, ent=None):
         self.clave, self.titulo, self.E, self.ent = clave, titulo, E, ent
         self.capas, self.L, self.T, self.C = {}, [], [], []
-        self.cajas = []  # registro de lo ocupado: dict(tipo, nombre, box, L=(i0, i1), T=(j0, j1)); tipo: dibujo, tabla, notas, pie, marco
-        self.marco = None
+        self.cajas = []  # registro de bloques: dict(tipo, nombre, box, iL, iT, iC, s); tipo: dibujo, tabla, notas, detalle, lamina, pie, marco
+        self.simb = {}  # descripcion propia de una capa para la simbologia: {capa: texto}; "" la quita
+        self.marco = self.hoja = None  # cajas del marco y de la orilla de la hoja, en metros de dibujo
+        self.formato = self.escala = self.escala_detalle = None  # (ancho, alto) en mm, denominador de la planta y de los detalles
+        self.lamina = (1, 1)  # numero de lamina y total del juego
+        self.indice = None  # filas del indice de planos (solo en la primera lamina del juego)
+        self.avisos = []
+        self._fondo = []  # dibujo original recortado a la ventana de la planta
         self._pie, self._compuesto = False, False
 
     def capa(self, n, color):
@@ -295,9 +421,11 @@ class Plano:
     def circ(self, x, y, r, capa):
         self.C.append((x, y, r, capa))
 
-    # ---------------------------------------------------------------- registro de cajas ocupadas
-    def _registrar(self, tipo, nombre, box, i0, j0):
-        c = dict(tipo=tipo, nombre=str(nombre), box=tuple(float(v) for v in box), L=(i0, len(self.L)), T=(j0, len(self.T)))
+    # ---------------------------------------------------------------- registro de bloques
+    def _registrar(self, tipo, nombre, box, i0, j0, k0=None):
+        k0 = len(self.C) if k0 is None else k0
+        c = dict(tipo=tipo, nombre=str(nombre), box=tuple(float(v) for v in box), L=(i0, len(self.L)), T=(j0, len(self.T)),
+                 iL=set(range(i0, len(self.L))), iT=set(range(j0, len(self.T))), iC=set(range(k0, len(self.C))), s=1.0)
         self.cajas.append(c)
         return c
 
@@ -311,8 +439,9 @@ class Plano:
         return y1
 
     def tabla(self, x0, y1, filas, anchos, capa, hf=7.0, ht=2.8):
-        """filas: lista de listas; la primera es el titulo (una celda) y la segunda el encabezado.
-        Devuelve la y de abajo del cuadro. El cuadro queda registrado en self.cajas; si se encima con otro ya puesto, se baja."""
+        """filas: lista de listas; la primera es el titulo (una celda) y la segunda el encabezado. Medidas como en papel: milimetros.
+        Devuelve la y de abajo del cuadro. El cuadro queda registrado y al componer la lamina se acomoda en la columna derecha
+        o junto a la planta; la posicion pedida solo da el orden."""
         W = sum(anchos)
         y1 = self._bajar(x0, y1, W, len(filas) * hf)
         i0, j0 = len(self.L), len(self.T)
@@ -326,7 +455,7 @@ class Plano:
             for j, c in enumerate(f):
                 if isinstance(c, (int, float)):
                     self.texto(format(c, ",.2f") if isinstance(c, float) else str(c), xx + anchos[j] - 2.5, yy - hf / 2, ht, capa, "MR")
-                else:
+                elif str(c):
                     self.texto(c, xx + 2.5, yy - hf / 2, ht, capa, "ML")
                 xx += anchos[j]
         xx = x0
@@ -337,19 +466,16 @@ class Plano:
         return y1 - len(filas) * hf
 
     def base(self, lotes_txt=False, tenue=True, cad=False):  # los cadenamientos solo van en el plano de rasantes
+        """Planta base del fraccionamiento. lotes_txt se conserva por compatibilidad: los rotulos de lote los pone plano_lot."""
         E = self.E
         self.capa("POLIGONO", 7); self.capa("BASE-PARAMENTO", 8); self.capa("BASE-GUARNICION", 9); self.capa("BASE-LOTES", 8 if tenue else 2)
         self.capa("BASE-CESION", 3); self.capa("BASE-AGUA", 5); self.capa("BASE-TEXTO", 8); self.capa("PIE-DE-PLANO", 7); self.capa("MARCO", 7)
-        i0, j0 = len(self.L), len(self.T)
+        i0, j0, k0 = len(self.L), len(self.T), len(self.C)
         self.pol(E["site"], "POLIGONO")
         self.pol(unary_union(E["manzanas"]), "BASE-PARAMENTO")
         self.pol(E["arroyo"], "BASE-GUARNICION")
         for l in E["lotes"]:
             self.pol(l["geom"], "BASE-LOTES")
-            if lotes_txt:
-                c = l["geom"].representative_point()
-                self.texto(l["num"].split("-")[1][1:], c.x, c.y + 0.6, 1.0, "LOT-NUMERO")
-                self.texto("%.2f" % l["area"], c.x, c.y - 0.8, 0.6, "LOT-AREA")
         for k in ("acd", "islas", "ptar"):
             for g in E[k]:
                 self.pol(g, "BASE-CESION")
@@ -366,13 +492,8 @@ class Plano:
                 vistos.add(v["calle"])
                 m = v["geom"].interpolate(0.35, normalized=True)
                 self.texto(v["calle"], m.x, m.y - 0.2, 2.0, "VIAL-NOMBRE", rot=rot_de(v["geom"]))
-        mnx, mny, mxx, mxy = E["site"].bounds
-        self._registrar("dibujo", "planta", (mnx, mny, mxx, mxy), i0, j0)
-        # norte; el pie de plano (rotulo, escala grafica y cuadro de datos) y el marco se colocan al guardar, cuando ya se sabe que ocupa cada cosa
-        xn, yn = mxx + 12, mxy + 5
-        self.linea([(xn, yn), (xn, yn + 22)], "PIE-DE-PLANO"); self.linea([(xn - 3, yn + 15), (xn, yn + 22), (xn + 3, yn + 15)], "PIE-DE-PLANO")
-        self.texto("N", xn, yn + 27, 4.0, "PIE-DE-PLANO")
-        self._pie = True
+        self._registrar("dibujo", "planta", E["site"].bounds, i0, j0, k0)
+        self._pie = True  # el norte, el croquis, la simbologia, el pie de plano y el marco se colocan al componer la lamina
 
     def notas(self, x0, y1, titulo, lineas, capa="NOTAS", h=2.3):
         self.capa(capa, 7)
@@ -386,33 +507,47 @@ class Plano:
         self._registrar("notas", titulo, (x0, y1 + h * 0.65 - alto, x0 + w, y1 + h * 0.65), i0, j0)
         return y1 - (len(lineas) + 2) * h * 2.0
 
-    # ---------------------------------------------------------------- composicion de la lamina
-    def _ocupado(self, fondo=True):
-        """Todo lo dibujado (menos el marco) como lista de (caja, geometria o None, indice de linea o None, indice de texto o None).
-        Las lineas llevan su geometria para probar el cruce exacto; textos y circulos, solo su caja.
-        Con fondo=True entra tambien el dibujo original, que en el DXF va de fondo."""
-        oc = []
-        for i, (pts, capa, cer) in enumerate(self.L):
-            if not pts or capa == "MARCO":
+    # ---------------------------------------------------------------- cajas de lo dibujado
+    def _caja_L(self, i):
+        pts = self.L[i][0]
+        if not pts:
+            return None
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def _caja_T(self, j):
+        s, x, y, h, _capa, al, rot = self.T[j]
+        return caja_texto(s, x, y, h, al, rot) if s.strip() else None
+
+    def _caja_C(self, k):
+        x, y, r, _capa = self.C[k]
+        return (x - r, y - r, x + r, y + r)
+
+    def _elementos(self, fondo=True):
+        """Todo lo dibujado como lista de (caja, geometria o None, ('L' | 'T' | 'C' | 'F', indice)).
+        Las lineas llevan su geometria para probar el cruce exacto; textos y circulos, solo su caja. 'F' es el dibujo original de fondo."""
+        el = []
+        for i, (pts, _capa, cer) in enumerate(self.L):
+            b = self._caja_L(i)
+            if b is None:
                 continue
-            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
             q = [(p[0], p[1]) for p in pts] + ([(pts[0][0], pts[0][1])] if cer else [])
-            oc.append(((min(xs), min(ys), max(xs), max(ys)), LineString(q) if len(q) > 1 else None, i, None))
-        for j, (s, x, y, h, _capa, al, rot) in enumerate(self.T):
-            oc.append((caja_texto(s, x, y, h, al, rot), None, None, j))
-        for x, y, r, _capa in self.C:
-            oc.append(((x - r, y - r, x + r, y + r), None, None, None))
-        if fondo and self.ent:
-            for e in self.ent:
-                if e["pts"]:
-                    xs, ys = [p[0] for p in e["pts"]], [p[1] for p in e["pts"]]
-                    q = [(p[0], p[1]) for p in e["pts"]] + ([tuple(e["pts"][0][:2])] if e["cerrada"] else [])
-                    oc.append(((min(xs), min(ys), max(xs), max(ys)), LineString(q) if len(q) > 1 else None, None, None))
-        return oc
+            el.append((b, LineString(q) if len(q) > 1 else None, ("L", i)))
+        for j in range(len(self.T)):
+            b = self._caja_T(j)
+            if b is not None:
+                el.append((b, None, ("T", j)))
+        for k in range(len(self.C)):
+            el.append((self._caja_C(k), None, ("C", k)))
+        if fondo:
+            for n, f in enumerate(self._fondo):
+                xs, ys = [p[0] for p in f["pts"]], [p[1] for p in f["pts"]]
+                el.append(((min(xs), min(ys), max(xs), max(ys)), LineString([p[:2] for p in f["pts"]]) if len(f["pts"]) > 1 else None, ("F", n)))
+        return el
 
     @staticmethod
     def _toca(box, o):
-        """True si lo ocupado 'o' entra en la caja (cruce exacto para lineas)."""
+        """True si el elemento 'o' entra en la caja (cruce exacto para lineas)."""
         if not traslape(box, o[0]):
             return False
         if o[1] is None:
@@ -421,182 +556,580 @@ class Plano:
         return o[1].intersects(caja_g(box[0] + 0.05, box[1] + 0.05, box[2] - 0.05, box[3] - 0.05))
 
     def extension(self, fondo=True):
-        """Caja que envuelve todo lo dibujado (con fondo=True, tambien el dibujo original)."""
-        oc = [o[0] for o in self._ocupado(fondo)]
-        return (min(o[0] for o in oc), min(o[1] for o in oc), max(o[2] for o in oc), max(o[3] for o in oc))
+        """Caja que envuelve todo lo dibujado (con fondo=True, tambien el dibujo original ya recortado)."""
+        return _envolvente([o[0] for o in self._elementos(fondo)])
 
-    def _dibuja_pie(self, x0, yt, apilado):
-        """Rotulo (330 x 28) con escala grafica y cuadro de datos (250 x 63). yt es la y de arriba. apilado: el cuadro de datos va debajo del rotulo."""
-        E, capa = self.E, "PIE-DE-PLANO"
+    # ---------------------------------------------------------------- composicion de la lamina
+    def _bloques(self):
+        """Separa lo dibujado: la planta (se queda en su lugar, en metros reales) y los detalles sueltos fuera de ella
+        (perfiles, secciones tipo), que se agrupan por cercania y se registran como bloques 'detalle' para poder acomodarlos."""
+        dueno_L, dueno_T, dueno_C = set(), set(), set()
+        for c in self.cajas:
+            if c["tipo"] != "dibujo":
+                dueno_L |= c["iL"]; dueno_T |= c["iT"]; dueno_C |= c["iC"]
+        dib = [c for c in self.cajas if c["tipo"] == "dibujo"]
+        sueltos = [(t, i, b) for t, n, f, d in (("L", len(self.L), self._caja_L, dueno_L), ("T", len(self.T), self._caja_T, dueno_T), ("C", len(self.C), self._caja_C, dueno_C))
+                   for i in range(n) if i not in d for b in [f(i)] if b is not None]
+        if not sueltos:
+            return (dib[0]["box"] if dib else None), []
+        if not dib:
+            return _envolvente([s[2] for s in sueltos]), []
+        G = crecer(dib[0]["box"], 15.0)
+        planta = [s for s in sueltos if traslape(s[2], G)]
+        libres = [s for s in sueltos if not traslape(s[2], G)]
+        salen = [s[2] for s in planta if s[2][0] < G[0] or s[2][1] < G[1] or s[2][2] > G[2] or s[2][3] > G[3]]  # cosas de la planta que salen del predio
+        # grupos por cercania (menos de 10 m entre cajas)
+        pad = list(range(len(libres)))
+
+        def raiz(a):
+            while pad[a] != a:
+                pad[a] = pad[pad[a]]; a = pad[a]
+            return a
+        cj = [crecer(s[2], 5.0) for s in libres]
+        orden = sorted(range(len(libres)), key=lambda a: cj[a][0])
+        for n, a in enumerate(orden):
+            for b in orden[n + 1:]:
+                if cj[b][0] >= cj[a][2]:
+                    break
+                if traslape(cj[a], cj[b], 0.0):
+                    pad[raiz(a)] = raiz(b)
+        grupos = {}
+        for a in range(len(libres)):
+            grupos.setdefault(raiz(a), []).append(libres[a])
+        # un grupo de puro texto (el titulo de una seccion o de un perfil) se pega al dibujo que tiene debajo, o al mas cercano, a menos de 30 m
+        cuerpos = {k: _envolvente([s[2] for s in g]) for k, g in grupos.items() if any(s[0] != "T" for s in g)}
+        for k in sorted([k for k in grupos if k not in cuerpos], key=lambda k: -max(s[2][3] for s in grupos[k])):
+            b = _envolvente([s[2] for s in grupos[k]])
+            mejor = None
+            for k2, b2 in cuerpos.items():
+                dx, dy = max(b2[0] - b[2], b[0] - b2[2], 0.0), max(b2[1] - b[3], b[1] - b2[3], 0.0)
+                d = math.hypot(dx, dy)
+                if d <= 30.0:
+                    debajo = dx == 0.0 and b2[3] <= b[1] + 1.0
+                    if mejor is None or (not debajo, d) < mejor[0]:
+                        mejor = ((not debajo, d), k2)
+            if mejor:
+                grupos[mejor[1]] += grupos.pop(k)
+                cuerpos[mejor[1]] = _envolvente([cuerpos[mejor[1]], b])
+        det = []
+        for g in grupos.values():
+            box = _envolvente([s[2] for s in g])
+            if any(traslape(crecer(box, 5.0), b) for b in salen):  # pegado a algo que sale de la planta: es parte de ella
+                planta += g
+                continue
+            det.append(dict(tipo="detalle", nombre="detalle", box=box, L=(0, 0), T=(0, 0), s=1.0,
+                            iL={s[1] for s in g if s[0] == "L"}, iT={s[1] for s in g if s[0] == "T"}, iC={s[1] for s in g if s[0] == "C"}))
+        det.sort(key=lambda c: (round(c["box"][0] / 20.0), -c["box"][3]))  # orden de lectura del acomodo original: por columnas, de arriba abajo
+        for n, c in enumerate(det):
+            c["nombre"] = "detalle %d" % (n + 1)
+            t = [self.T[j][0] for j in sorted(c["iT"])]
+            if t:
+                c["nombre"] += " (%s)" % t[0][:28]
+        return _envolvente([s[2] for s in planta] + [dib[0]["box"]]), det
+
+    def _mover(self, c, X0, Y1, s):
+        """Lleva el bloque c a que su esquina de arriba a la izquierda quede en (X0, Y1), a escala s respecto de como esta."""
+        bx, by = c["box"][0], c["box"][3]
+        fx, fy = (lambda x: X0 + (x - bx) * s), (lambda y: Y1 + (y - by) * s)
+        for i in c["iL"]:
+            pts, capa, cer = self.L[i]
+            self.L[i] = ([(fx(p[0]), fy(p[1])) for p in pts], capa, cer)
+        for j in c["iT"]:
+            t, x, y, h, capa, al, rot = self.T[j]
+            self.T[j] = (t, fx(x), fy(y), h * s, capa, al, rot)
+        for k in c["iC"]:
+            x, y, r, capa = self.C[k]
+            self.C[k] = (fx(x), fy(y), r * s, capa)
+        c["box"] = (X0, Y1 - (c["box"][3] - c["box"][1]) * s, X0 + (c["box"][2] - c["box"][0]) * s, Y1)
+        c["s"] = c.get("s", 1.0) * s
+
+    def _simbolos(self, planta):
+        """[(capa, descripcion, 'L' o 'C')] de las capas con lineas o circulos dentro de la planta, en el orden en que se dibujaron."""
+        reg = [c for c in self.cajas if c["tipo"] != "dibujo"]
+        dL = set().union(*[c["iL"] for c in reg]) if reg else set()
+        dC = set().union(*[c["iC"] for c in reg]) if reg else set()
+        out, vistos = [], set()
+        for i, (pts, capa, _c) in enumerate(self.L):
+            if i not in dL and pts and capa not in vistos and capa not in ("PIE-DE-PLANO", "MARCO"):
+                vistos.add(capa); out.append((capa, "L"))
+        for k, c in enumerate(self.C):
+            if k not in dC and c[3] not in vistos:
+                vistos.add(c[3]); out.append((c[3], "C"))
+        if self.ent:
+            out.append(("00-ORIGINAL", "L"))
+        res = []
+        for capa, t in out:
+            d = self.simb.get(capa, SIMBOLOS.get(capa, capa.split("-", 1)[-1].replace("-", " ").capitalize()))
+            if d and d not in [r[1] for r in res]:
+                res.append((capa, d, t))
+        return res
+
+    def _dibuja_encabezado(self, simb):
+        """Croquis de localizacion, norte y simbologia, en milimetros con el origen arriba a la izquierda. Devuelve el bloque."""
+        capa = "PIE-DE-PLANO"
         self.capas.setdefault(capa, 7)
-        i0, j0 = len(self.L), len(self.T)
-        y0 = yt - 28
-        self.linea([(x0, y0), (x0 + 330, y0), (x0 + 330, y0 + 28), (x0, y0 + 28)], capa, True)
-        self.texto(E["P"]["proyecto"], x0 + 5, y0 + 20, 5.0, capa, "ML")
-        self.texto("%s  -  %s" % (self.clave, self.titulo), x0 + 5, y0 + 11, 3.6, capa, "ML")
-        self.texto("Coordenadas UTM, cotas en metros. Anteproyecto para revision; no sustituye el proyecto ejecutivo firmado.", x0 + 5, y0 + 4, 2.2, capa, "ML")
-        xe, ye = x0 + 240, y0 + 8
-        for i in range(4):
-            self.linea([(xe + 20 * i, ye), (xe + 20 * i + 20, ye), (xe + 20 * i + 20, ye + (2 if i % 2 == 0 else 1)), (xe + 20 * i, ye + (2 if i % 2 == 0 else 1))], capa, True)
-        self.texto("0        20       40       60       80 m", xe + 40, ye + 6, 2.2, capa)
-        self._registrar("pie", "rotulo", (x0, y0, x0 + 330, yt), i0, j0)
-        i0, j0 = len(self.L), len(self.T)
-        xr, ya = (x0, y0 - 6) if apilado else (x0 + 340, yt)
-        campos = ["FRACCIONAMIENTO:  " + E["P"]["proyecto"], "PROPIETARIO:", "DIRECTOR RESPONSABLE EN PROYECTO DE URBANIZACION / CLAVE:", "DIRECTOR RESPONSABLE EN OBRA DE URBANIZACION / CLAVE:",
-                  "FIRMA DE PERITO:", "DISENO:                         DIBUJO:                         REVISO:", "CONTENIDO:  " + self.titulo,
-                  "CLAVE:  %s          FECHA:                    ESCALA:  indicada          LAMINA:  1 / 1" % self.clave, "SELLOS DE AUTORIZACION:"]
-        for i, c in enumerate(campos):
-            self.linea([(xr, ya - i * 7), (xr + 250, ya - i * 7), (xr + 250, ya - 7 - i * 7), (xr, ya - 7 - i * 7)], capa, True)
-            self.texto(c, xr + 3, ya - 3.5 - i * 7, 2.2, capa, "ML")
-        self._registrar("pie", "cuadro de datos", (xr, ya - 7 * len(campos), xr + 250, ya), i0, j0)
+        i0, j0, k0 = len(self.L), len(self.T), len(self.C)
+        W = FRANJA - 2 * ORILLA
+        wc, hc = 118.0, 62.0
+        self.linea([(0, 0), (wc, 0), (wc, -hc), (0, -hc)], capa, True)
+        self.linea([(0, -7), (wc, -7)], capa)
+        self.texto("CROQUIS DE LOCALIZACION", 3, -3.5, 2.6, capa, "ML")
+        ub = str(self.E["P"].get("ubicacion") or "")
+        self.texto(ub if ub else "(sin dato: pegar aqui el croquis de localizacion)", wc / 2, -hc / 2 - 3.5, 2.0, capa)
+        # norte: flecha media rellena a la vista, con la N arriba
+        xn, yn, r = wc + (W - wc) / 2, -34.0, 17.0
+        self.circ(xn, yn, r, capa)
+        self.linea([(xn, yn - r), (xn - 5.5, yn - r + 6), (xn, yn + r), (xn + 5.5, yn - r + 6)], capa, True)
+        self.linea([(xn, yn - r), (xn, yn + r)], capa)
+        self.texto("N", xn, yn + r + 5.5, 5.0, capa)
+        self.texto("NORTE", xn, yn - r - 5, 2.2, capa)
+        y = -hc - SEP
+        if simb:
+            n2 = (len(simb) + 1) // 2
+            hs = 7.0 + n2 * 5.0 + 2.0
+            self.linea([(0, y), (W, y), (W, y - hs), (0, y - hs)], capa, True)
+            self.linea([(0, y - 7), (W, y - 7)], capa)
+            self.texto("SIMBOLOGIA", 3, y - 3.5, 2.6, capa, "ML")
+            for n, (cp, d, t) in enumerate(simb):
+                xs, ys = 3 + (n // n2) * W / 2, y - 7 - 3.5 - (n % n2) * 5.0
+                self.capas.setdefault(cp, 9 if cp == "00-ORIGINAL" else 7)
+                if t == "C":
+                    self.circ(xs + 6, ys, 1.5, cp)
+                else:
+                    self.linea([(xs, ys), (xs + 12, ys)], cp)
+                self.texto(d, xs + 15, ys, 2.0, capa, "ML")
+            y -= hs
+        return self._registrar("lamina", "croquis, norte y simbologia", (0, y, W, 0), i0, j0, k0)
+
+    ALTO_PIE = 150.0
+
+    def _dibuja_pie(self):
+        """Pie de plano (cuadro de referencia) de 174 x 150 mm, con el origen arriba a la izquierda. Los campos de firma quedan en blanco."""
+        E, capa = self.E, "PIE-DE-PLANO"
+        P = E["P"]
+        self.capas.setdefault(capa, 7)
+        i0, j0, k0 = len(self.L), len(self.T), len(self.C)
+        W = FRANJA - 2 * ORILLA
+        u = self.escala / 1000.0  # metros de dibujo por milimetro de papel
+        y = [0.0]
+
+        def fila(h, celdas):
+            """celdas: [(ancho, rotulo, valor, altura del valor)]"""
+            x = 0.0
+            self.linea([(0, y[0]), (W, y[0]), (W, y[0] - h), (0, y[0] - h)], capa, True)
+            for n, (w, rot_, val, hv) in enumerate(celdas):
+                if n:
+                    self.linea([(x, y[0]), (x, y[0] - h)], capa)
+                if rot_:
+                    self.texto(rot_, x + 2, y[0] - 2.6, 2.0, capa, "ML")
+                if val:
+                    self.texto(val, x + 2, y[0] - (h + 4.2) / 2 if rot_ else y[0] - h / 2, hv, capa, "ML")
+                x += w
+            y[0] -= h
+        hoy = __import__("datetime").date.today()
+        fecha = str(P.get("fecha") or "%02d/%02d/%04d" % (hoy.day, hoy.month, hoy.year))
+        esc = "1:%s" % format(self.escala, ",d")
+        fila(7, [(W, "", "Coordenadas UTM. Anteproyecto para revision; no sustituye el proyecto ejecutivo firmado.", 2.0)])
+        fila(26, [(W, "SELLOS DE AUTORIZACION:", "", 2.0)])
+        fila(14, [(W * 0.62, "DIRECTOR RESPONSABLE EN PROYECTO DE URBANIZACION / REGISTRO:", "", 2.0), (W * 0.38, "FIRMA:", "", 2.0)])
+        fila(14, [(W * 0.62, "DIRECTOR RESPONSABLE EN OBRA DE URBANIZACION / REGISTRO:", "", 2.0), (W * 0.38, "FIRMA:", "", 2.0)])
+        fila(9, [(W / 3, "PROYECTO:", "", 2.0), (W / 3, "DIBUJO:", "", 2.0), (W / 3, "REVISO:", "", 2.0)])
+        fila(10, [(W, "PROPIETARIO:", str(P.get("propietario") or ""), 2.6)])
+        fila(10, [(W, "UBICACION:", str(P.get("ubicacion") or ""), 2.6)])
+        fila(15, [(W, "FRACCIONAMIENTO:", str(P["proyecto"]), 5.0)])
+        tit = self.titulo
+        if len(tit) * 3.0 * ANCHO_CAR > W - 6:  # titulo largo: en dos renglones
+            k = tit.rfind(" ", 0, len(tit) // 2 + 8)
+            fila(17, [(W, "CONTENIDO:", "", 3.0)])
+            self.texto(tit[:k], 2, y[0] + 17 - 7.5, 3.0, capa, "ML"); self.texto(tit[k + 1:], 2, y[0] + 17 - 12.8, 3.0, capa, "ML")
+        else:
+            fila(17, [(W, "CONTENIDO:", tit, 3.0)])
+        # acotaciones y escala grafica
+        seg = max([m for m in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500) if 4 * m / u <= 96.0] or [1])  # cuatro tramos redondos que quepan en su celda
+        det = ""
+        if self.escala_detalle and self.escala_detalle != self.escala:
+            det = "PERFILES Y DETALLES: 1:%s" % format(self.escala_detalle, ",d")
+        fila(15, [(W * 0.30, "ACOTACIONES:", "EN METROS", 2.6), (W * 0.70, "ESCALA GRAFICA:" + ("          " + det if det else ""), "", 2.0)])
+        xe, ye, ls = W * 0.30 + 8, y[0] + 15 - 9.5, seg / u
+        for n in range(4):
+            a = 1.6 if n % 2 == 0 else 0.8
+            self.linea([(xe + ls * n, ye), (xe + ls * (n + 1), ye), (xe + ls * (n + 1), ye + a), (xe + ls * n, ye + a)], capa, True)
+        for n in range(5):
+            self.texto("%d%s" % (seg * n, " m" if n == 4 else ""), xe + ls * n, ye - 2.4, 2.0, capa, "MC")
+        fila(13, [(W * 0.22, "CLAVE:", self.clave, 3.6), (W * 0.22, "ESCALA:", esc, 3.2), (W * 0.24, "FECHA:", fecha, 2.8),
+                  (W * 0.32, "LAMINA:", "%d DE %d" % self.lamina, 3.6)])
+        return self._registrar("pie", "pie de plano", (0, y[0], W, 0), i0, j0, k0)
+
+    def _recorta_fondo(self, v):
+        """Dibujo original recortado a la ventana v de la planta: asi sale de fondo, tenue, sin pasar por debajo de cuadros ni del pie."""
+        from shapely.geometry import box as caja_g
+        self._fondo = []
+        if not self.ent:
+            return
+        win = caja_g(*v)
+        for e in self.ent:
+            pts = [tuple(p) for p in e["pts"]]
+            if len(pts) < 2:
+                continue
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            if min(xs) >= v[0] and min(ys) >= v[1] and max(xs) <= v[2] and max(ys) <= v[3]:
+                self._fondo.append(dict(pts=pts, cerrada=bool(e["cerrada"]), z=e["z"], zvar=e["zvar"]))
+                continue
+            g = LineString([p[:2] for p in pts] + ([pts[0][:2]] if e["cerrada"] else [])).intersection(win)
+            for q in ([g] if g.geom_type == "LineString" else list(getattr(g, "geoms", []))):
+                if q.geom_type == "LineString" and q.length > 1e-6:
+                    self._fondo.append(dict(pts=[(x, y, e["z"]) for x, y in q.coords], cerrada=False, z=e["z"], zvar=0.0))  # el tramo recortado conserva la elevacion media
+
+    def _elige(self, planta, mov, h_fijo, hp, hd):
+        """Formato de hoja, escala de la planta y escala de los detalles. Se prueban las hojas normalizadas con cada escala de detalle y, en cada una,
+        la mayor escala de planta en la que todo cabe. Gana la combinacion que deja mas grande el texto mas chico impreso (hasta TEXTO_MIN: mas
+        alla ya no cuenta); en empate, la hoja mas chica y luego la planta a mayor escala. hp, hd: altura (m) del texto mas chico de planta y de detalles.
+        Devuelve (formato, escala, escala de detalle, posicion de la planta, posiciones de los bloques)."""
+        pw_m, ph_m = planta[2] - planta[0], planta[3] - planta[1]
+        dets = ESCALAS_DETALLE if hd else [None]
+        mejor = None
+        for nf, (Wh, Hh) in enumerate(list(FORMATOS) + [(2100.0 + 300.0 * n, 900.0) for n in range(8)]):
+            if nf >= len(FORMATOS) and mejor:
+                break  # el rollo solo se alarga si no cupo en ninguna hoja normalizada
+            W, H = Wh - 3 * MARGEN_LAMINA, Hh - 2 * MARGEN_LAMINA
+            for dd in dets:
+                k = 1000.0 / dd if dd else 1.0
+                bl = [((c["box"][2] - c["box"][0]) * (k if c["tipo"] == "detalle" else 1.0), (c["box"][3] - c["box"][1]) * (k if c["tipo"] == "detalle" else 1.0)) for c in mov]
+                for esc in ESCALAS + (ESCALAS_EXTRA if nf >= len(FORMATOS) - 1 else []):
+                    u = esc / 1000.0
+                    r = next((r for r in (_acomodar(W, H, pw_m / u, ph_m / u, h_fijo, self.ALTO_PIE, bl, modo) for modo in ("col", "fila")) if r), None)
+                    if not r:
+                        continue
+                    chico = min(([hp * 1000.0 / esc] if hp else []) + ([hd * 1000.0 / dd] if hd else []) + [TEXTO_MIN])
+                    nota = (-round(min(chico + 1e-6, TEXTO_MIN * TOL_TEXTO), 3), Wh * Hh, esc, -(dd or 0))
+                    if mejor is None or nota < mejor[0]:
+                        mejor = (nota, ((Wh, Hh), esc, dd, r[0], r[1]))
+                    break  # en esta hoja y con esta escala de detalle, escalas mas chicas de planta ya no mejoran
+        return mejor[1] if mejor else None
 
     def componer(self):
-        """Coloca el pie de plano donde no se encima con nada (debajo de la planta si hay hueco; si no, debajo de todo) y cierra la lamina con su marco.
+        """Arma la lamina: elige formato y escala, deja la planta a la izquierda, lleva cuadros, notas y detalles a su lugar (columna derecha,
+        o junto a la planta lo que no cabe ahi), pone croquis, norte, simbologia y pie de plano, recorta el fondo y cierra con el marco.
         Se llama sola al guardar; solo actua una vez."""
         if self._compuesto:
             return
         self._compuesto = True
-        if not (self.L or self.T):
+        if not (self.L or self.T or self.C):
             return
-        oc = self._ocupado()
-        ex0, ey0, ex1, ey1 = self.extension()
-        if self._pie:
-            dib = [c["box"] for c in self.cajas if c["tipo"] == "dibujo"]
-            ya = (min(b[1] for b in dib) if dib else ey0) - SEP_PIE
-            mejor = None
-            for apilado, (w, h) in ((False, (590.0, 63.0)), (True, (330.0, 97.0))):
-                yt = ya
-                while yt > ey0 - SEP_PIE:
-                    cj = crecer((ex0, yt - h, ex0 + w, yt), SEP_PIE - 0.5)
-                    if not any(self._toca(cj, o) for o in oc):
-                        break
-                    yt -= 4.0
-                else:
-                    yt = ey0 - SEP_PIE  # debajo de todo siempre hay lugar
-                # se prefiere la variante que menos agranda la lamina; en empate, la horizontal
-                costo = (max(0.0, ey0 - (yt - h)) + max(0.0, ex0 + w - ex1), apilado)
-                if mejor is None or costo < mejor[0]:
-                    mejor = (costo, yt, apilado)
-            self._dibuja_pie(ex0, mejor[1], mejor[2])
-            ex0, ey0, ex1, ey1 = self.extension()
-        m = MARGEN_LAMINA
-        self.marco = (ex0 - m, ey0 - m, ex1 + m, ey1 + m)
-        i0, j0 = len(self.L), len(self.T)
+        planta, det = self._bloques()
+        if planta is None:
+            return
+        self.cajas += det
+        mov = [c for c in self.cajas if c["tipo"] in ("tabla", "notas", "detalle")]
+        hd = [self.T[j][3] for c in det for j in c["iT"] if self.T[j][0].strip()]
+        dueno_T = set().union(*[c["iT"] for c in self.cajas if c["tipo"] != "dibujo"])
+        hp = [self.T[j][3] for j in range(len(self.T)) if j not in dueno_T and self.T[j][0].strip()]
+        simb = self._simbolos(planta) if self._pie else []
+        enc = self._dibuja_encabezado(simb) if self._pie else None
+        h_fijo = (enc["box"][3] - enc["box"][1] + SEP) if enc else 0.0
+        sel = self._elige(planta, mov, h_fijo, min(hp) if hp else None, min(hd) if hd else None)
+        if not sel:  # no deberia pasar: la hoja se alarga hasta 4.2 m
+            raise ValueError("%s: el plano no cabe en ningun formato de hoja" % self.clave)
+        (Wh, Hh), esc, self.escala_detalle, (px, py), pos = sel
+        self.formato, self.escala = (Wh, Hh), esc
+        u = esc / 1000.0
+        W, H = Wh - 3 * MARGEN_LAMINA, Hh - 2 * MARGEN_LAMINA
+        Xf, Yf = planta[0] - px * u, planta[3] + py * u  # esquina de arriba a la izquierda del marco, en metros de dibujo
+        for n, c in enumerate(mov):
+            self._mover(c, Xf + pos[n][0] * u, Yf - pos[n][1] * u, esc / float(self.escala_detalle) if c["tipo"] == "detalle" else u)
+        A = W - FRANJA
+        if enc:
+            self._mover(enc, Xf + (A + ORILLA) * u, Yf - ORILLA * u, u)
+            pie = self._dibuja_pie()
+            self._mover(pie, Xf + (A + ORILLA) * u, Yf - (H - ORILLA - self.ALTO_PIE) * u, u)
+            self.linea([(Xf + A * u, Yf), (Xf + A * u, Yf - H * u)], "PIE-DE-PLANO")
+        v = crecer(planta, (ORILLA_PLANTA - 0.5) * u)
+        for c in self.cajas:
+            if c["tipo"] == "dibujo":
+                c["box"] = v
+        self._recorta_fondo(v)
+        # textos: lo que queda apenas abajo del minimo se sube al minimo; lo que queda mas chico se avisa
+        chicos = []
+        for j, (t, x, y, h, capa, al, rot) in enumerate(self.T):
+            mm = h / u
+            if not t.strip() or mm >= TEXTO_MIN - 1e-6:
+                continue
+            if mm >= TEXTO_MIN * TOL_TEXTO - 1e-6:
+                self.T[j] = (t, x, y, TEXTO_MIN * u, capa, al, rot)
+            else:
+                chicos.append(mm)
+        if chicos:
+            self.avisos.append("%s: %d textos quedan de menos de %.1f mm impresos (el mas chico, %.1f mm) a escala 1:%d" % (self.clave, len(chicos), TEXTO_MIN, min(chicos), esc))
+        self.marco = (Xf, Yf - H * u, Xf + W * u, Yf)
+        self.hoja = (Xf - 2 * MARGEN_LAMINA * u, Yf - (H + MARGEN_LAMINA) * u, Xf + (W + MARGEN_LAMINA) * u, Yf + MARGEN_LAMINA * u)
+        i0, j0, k0 = len(self.L), len(self.T), len(self.C)
         self.capas.setdefault("MARCO", 7)
         self.linea([(self.marco[0], self.marco[1]), (self.marco[2], self.marco[1]), (self.marco[2], self.marco[3]), (self.marco[0], self.marco[3])], "MARCO", True)
-        self._registrar("marco", "marco", self.marco, i0, j0)
+        self._registrar("marco", "marco", self.marco, i0, j0, k0)
 
-    def traslapes(self, fondo=False):
-        """Comprobacion de la lamina ya compuesta: lista de textos, uno por cada encimado de un cuadro, unas notas o el pie
-        con otra caja o con cualquier linea o texto ajeno; tambien avisa si algo se sale del marco. Lista vacia = lamina limpia.
-        fondo=True cuenta ademas el dibujo original que pasa por detras de los cuadros (en el DXF va tapado con una mascara)."""
+    def texto_minimo(self):
+        """Altura en milimetros de papel del texto mas chico de la lamina ya compuesta."""
+        self.componer()
+        hs = [t[3] for t in self.T if t[0].strip()]
+        return min(hs) * 1000.0 / self.escala if hs and self.escala else 0.0
+
+    def traslapes(self, fondo=True):
+        """Comprobacion de la lamina ya compuesta: lista de textos, uno por cada encimado entre bloques (planta, cuadros, notas, detalles,
+        croquis y simbologia, pie) o de un bloque con cualquier linea, texto o circulo ajeno; tambien avisa si algo se sale del marco o de la hoja
+        y si el fondo se sale de la ventana de la planta. Lista vacia = lamina limpia. fondo=True cuenta ademas el dibujo original."""
         self.componer()
         mal = []
-        rev = [c for c in self.cajas if c["tipo"] in ("tabla", "notas", "pie")]
-        for i, a in enumerate(rev):
-            for b in rev[i + 1:]:
+        rev = [c for c in self.cajas if c["tipo"] in ("tabla", "notas", "detalle", "lamina", "pie")]
+        blo = rev + [c for c in self.cajas if c["tipo"] == "dibujo"]
+        for i, a in enumerate(blo):
+            for b in blo[i + 1:]:
                 if traslape(a["box"], b["box"]):
                     mal.append("%s: '%s' se encima con '%s'" % (self.clave, a["nombre"], b["nombre"]))
-        oc = self._ocupado(fondo)
-        for a in rev:
-            n = 0
-            for o in oc:
-                if o[2] is not None and a["L"][0] <= o[2] < a["L"][1]:
-                    continue
-                if o[3] is not None and a["T"][0] <= o[3] < a["T"][1]:
-                    continue
-                if o[2] is not None and any(b is not a and b["L"][0] <= o[2] < b["L"][1] for b in rev):
-                    continue  # ya contado como caja contra caja
-                if o[3] is not None and any(b is not a and b["T"][0] <= o[3] < b["T"][1] for b in rev):
-                    continue
+        el = self._elementos(fondo)
+        dueno = {}
+        for n, c in enumerate(self.cajas):
+            if c["tipo"] != "dibujo":
+                for t, s in (("L", c["iL"]), ("T", c["iT"]), ("C", c["iC"])):
+                    for i in s:
+                        dueno[(t, i)] = n
+        for n, a in enumerate(self.cajas):
+            if a["tipo"] not in ("tabla", "notas", "detalle", "lamina", "pie"):
+                continue
+            k = 0
+            for o in el:
+                d = dueno.get(o[2])
+                if d is not None:
+                    continue  # propio, o de otro bloque (eso ya se conto como caja contra caja), o el marco
                 if self._toca(a["box"], o):
-                    n += 1
-            if n:
-                mal.append("%s: '%s' tiene %d elementos ajenos encima" % (self.clave, a["nombre"], n))
+                    k += 1  # algo de la planta, o del fondo, metido en el bloque
+            if k:
+                mal.append("%s: '%s' tiene %d elementos ajenos encima" % (self.clave, a["nombre"], k))
         if self.marco:
-            ex = self.extension()
-            d = crecer(self.marco, -MARGEN_LAMINA + 0.02)
-            if ex[0] < d[0] or ex[1] < d[1] or ex[2] > d[2] or ex[3] > d[3]:
-                mal.append("%s: hay contenido fuera del margen del marco" % self.clave)
+            ex = _envolvente([o[0] for o in el])
+            m = self.marco
+            if ex[0] < m[0] - 1e-6 or ex[1] < m[1] - 1e-6 or ex[2] > m[2] + 1e-6 or ex[3] > m[3] + 1e-6:
+                mal.append("%s: hay contenido fuera del marco" % self.clave)
+            v = [c["box"] for c in self.cajas if c["tipo"] == "dibujo"]
+            if v and any(o[2][0] == "F" and (o[0][0] < v[0][0] - 1e-6 or o[0][1] < v[0][1] - 1e-6 or o[0][2] > v[0][2] + 1e-6 or o[0][3] > v[0][3] + 1e-6) for o in el):
+                mal.append("%s: el dibujo original de fondo se sale de la ventana de la planta" % self.clave)
         return mal
 
+    # ---------------------------------------------------------------- salida
     def guardar(self, base):
+        """Escribe base.dxf, base.png y base.pdf. Con un Juego abierto solo apunta la lamina: el juego la emite al final, ya numerada."""
+        if Plano.juego is not None:
+            Plano.juego.agregar(self, base)
+            return
+        self.emitir(base)
+
+    def _limpio(self):
+        """Lineas y textos sin basura: fuera lineas de menos de dos puntos o de longitud cero, vertices repetidos seguidos, textos vacios
+        y geometria duplicada (misma polilinea dibujada dos veces, aunque sea en otra capa: se queda la ultima, la de la especialidad)."""
+        L, vistos = [], {}
+        for n, (pts, capa, cer) in enumerate(self.L):
+            q = []
+            for p in pts:
+                p2 = (round(float(p[0]), 4), round(float(p[1]), 4))
+                if not q or p2 != q[-1]:
+                    q.append(p2)
+            if cer and len(q) > 1 and q[0] == q[-1]:
+                q.pop()
+            if len(q) < 2:
+                continue
+            a = tuple(q)
+            if cer:  # la misma poligonal cerrada puede venir empezando en otro vertice o en sentido contrario
+                k = min(range(len(q)), key=lambda i: q[i])
+                r1 = tuple(q[k:] + q[:k]); qi = q[::-1]; k2 = min(range(len(qi)), key=lambda i: qi[i]); r2 = tuple(qi[k2:] + qi[:k2])
+                llave = (True, min(r1, r2))
+            else:
+                llave = (False, min(a, a[::-1]))
+            if llave in vistos:
+                L[vistos[llave]] = None
+            vistos[llave] = len(L)
+            L.append((q, capa, cer))
+        T, vt = [], set()
+        for t in self.T:
+            llave = (t[0], round(t[1], 3), round(t[2], 3), round(t[3], 3), t[5], round(t[6], 2))
+            if t[0].strip() and llave not in vt:
+                vt.add(llave); T.append(t)
+        C, vc = [], set()
+        for c in self.C:
+            llave = (round(c[0], 3), round(c[1], 3), round(c[2], 3))
+            if c[2] > 1e-6 and llave not in vc:
+                vc.add(llave); C.append(c)
+        return [l for l in L if l is not None], T, C
+
+    def emitir(self, base):
         import ezdxf
         from ezdxf.enums import TextEntityAlignment as A
         self.componer()
-        for t in self.traslapes():
+        for t in self.traslapes() + self.avisos:
             print("AVISO de composicion -", t, file=sys.stderr)
+        L, T, C = self._limpio()
         al = {"MC": A.MIDDLE_CENTER, "ML": A.MIDDLE_LEFT, "MR": A.MIDDLE_RIGHT}
-        doc = ezdxf.new("R2010", setup=True)
-        doc.units = 6
+        doc = ezdxf.new("R2010", setup=["linetypes"])  # solo los tipos de linea: un unico estilo de texto, sin estilos de relleno
+        doc.units = 6  # metros
+        u = (self.escala or 1000) / 1000.0
+        doc.header["$MEASUREMENT"] = 1; doc.header["$LUNITS"] = 2; doc.header["$LUPREC"] = 2; doc.header["$AUNITS"] = 0
+        doc.header["$LTSCALE"] = 4.0 * u; doc.header["$PSLTSCALE"] = 0; doc.header["$LWDISPLAY"] = 1
+        doc.header["$TEXTSTYLE"] = ESTILO_TEXTO
+        est = doc.styles.add(ESTILO_TEXTO, font=FUENTE_DXF)
+        est.dxf.width = FACTOR_ANCHO
         msp = doc.modelspace()
-        doc.layers.add("00-ORIGINAL", color=8)
-        for k, c in self.capas.items():
-            doc.layers.add(k, color=c)
-        if "MARCO" in self.capas:
-            doc.layers.get("MARCO").dxf.lineweight = 70
-        if self.ent:  # dibujo original de fondo, tenue
+        usadas = [c for c in dict.fromkeys([l[1] for l in L] + [t[4] for t in T] + [c[3] for c in C])]
+
+        def nom(capa):
+            return ALIAS_CAPA.get(capa, capa)
+        for k in usadas:
+            doc.layers.add(nom(k), color=self.capas.get(k, 7), linetype=tipo_linea(k), lineweight=grosor_linea(k))
+        if self._fondo:  # dibujo original de fondo, tenue y recortado a la ventana de la planta, en un bloque
+            if "00-ORIGINAL" not in doc.layers:
+                doc.layers.add("00-ORIGINAL", color=9, lineweight=grosor_linea("00-ORIGINAL"))
             blk = doc.blocks.new("ORIGINAL")
-            for e in self.ent:
+            for e in self._fondo:
                 if e["zvar"] < 1e-9:
-                    blk.add_lwpolyline([q[:2] for q in e["pts"]], close=e["cerrada"], dxfattribs={"layer": "00-ORIGINAL", "color": 8, "elevation": e["z"]})
+                    blk.add_lwpolyline([q[:2] for q in e["pts"]], close=e["cerrada"], dxfattribs={"layer": "00-ORIGINAL", "elevation": e["z"]})
                 else:
-                    blk.add_polyline3d(e["pts"], close=e["cerrada"], dxfattribs={"layer": "00-ORIGINAL", "color": 8})
-            msp.add_blockref("ORIGINAL", (0, 0), dxfattribs={"layer": "00-ORIGINAL"})
-            fondo = [o for o in self._ocupado() if o[2] is None and o[3] is None and o[1] is not None]
-            for c in self.cajas:  # mascara bajo cada cuadro por donde pasa el dibujo original, para que el fondo no lo raye
-                if c["tipo"] in ("tabla", "notas", "pie") and any(self._toca(c["box"], o) for o in fondo):
-                    b = crecer(c["box"], 1.5)
-                    msp.add_wipeout([(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])], dxfattribs={"layer": "00-ORIGINAL"})
-        for pts, capa, cer in self.L:
-            if capa not in self.capas:
-                doc.layers.add(capa, color=7); self.capas[capa] = 7
-            msp.add_lwpolyline([(p[0], p[1]) for p in pts], close=cer, dxfattribs={"layer": capa})
-        for x, y, r, capa in self.C:
-            msp.add_circle((x, y), r, dxfattribs={"layer": capa})
-        for s, x, y, h, capa, a_, rot in self.T:
-            if capa not in self.capas:
-                doc.layers.add(capa, color=7); self.capas[capa] = 7
-            msp.add_text(s, height=h, dxfattribs={"layer": capa, "rotation": rot}).set_placement((x, y), align=al[a_])
+                    blk.add_polyline3d(e["pts"], close=e["cerrada"], dxfattribs={"layer": "00-ORIGINAL"})
+            msp.add_blockref("ORIGINAL", (0, 0), dxfattribs={"layer": "00-ORIGINAL"})  # se dibuja primero: queda detras de todo
+        for pts, capa, cer in L:
+            msp.add_lwpolyline(pts, close=cer, dxfattribs={"layer": nom(capa)})
+        for x, y, r, capa in C:
+            msp.add_circle((x, y), r, dxfattribs={"layer": nom(capa)})
+        for s, x, y, h, capa, a_, rot in T:
+            msp.add_text(s, height=h, dxfattribs={"layer": nom(capa), "rotation": rot, "style": ESTILO_TEXTO, "width": FACTOR_ANCHO}).set_placement((x, y), align=al[a_])
+        if self.hoja:
+            hj = self.hoja
+            doc.layers.add("LAM-HOJA", color=9, lineweight=13)
+            msp.add_lwpolyline([(hj[0], hj[1]), (hj[2], hj[1]), (hj[2], hj[3]), (hj[0], hj[3])], close=True, dxfattribs={"layer": "LAM-HOJA"})  # orilla de la hoja (linea de corte)
+            doc.header["$EXTMIN"] = (hj[0], hj[1], 0.0); doc.header["$EXTMAX"] = (hj[2], hj[3], 0.0)
+            doc.header["$LIMMIN"] = (hj[0], hj[1]); doc.header["$LIMMAX"] = (hj[2], hj[3])
+            cx, cy, hh = (hj[0] + hj[2]) / 2, (hj[1] + hj[3]) / 2, hj[3] - hj[1]
+            doc.set_modelspace_vport(hh * 1.05, center=(cx, cy))
+            # presentacion en espacio papel: la hoja en milimetros con una ventana a la escala del plano, lista para imprimir
+            lay = doc.layouts.get("Layout1")
+            doc.layouts.rename("Layout1", self.clave)
+            Wh, Hh = self.formato
+            lay.page_setup(size=(Wh, Hh), margins=(0, 0, 0, 0), units="mm")
+            lay.add_viewport(center=(Wh / 2, Hh / 2), size=(Wh, Hh), view_center_point=(cx, cy), view_height=hh)
         doc.saveas(base + ".dxf")
         self.png(base + ".png")
 
     def png(self, ruta):
+        """La lamina en PNG y, con el mismo nombre, en PDF vectorial al tamano real de la hoja (imprime a escala)."""
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         from matplotlib.collections import LineCollection
+        from matplotlib import font_manager
         self.componer()
-        aci = {1: "#d62728", 2: "#b8a200", 3: "#3a9a3a", 4: "#17a2b8", 5: "#1f5fd0", 6: "#c0399f", 7: "#111111", 8: "#b5b5b5", 9: "#cfcfcf",
-               30: "#ff7f0e", 140: "#4a6fa5", 200: "#7b4fa3", 34: "#8a5a2b"}
-        # la hoja es el marco mas una orilla blanca pareja: el dibujo queda centrado y completo en PNG y en PDF
-        x0, y0, x1, y1 = crecer(self.marco if self.marco else self.extension(False), MARGEN_LAMINA / 2)
-        w, h = x1 - x0, y1 - y0
-        fw = 22.0
-        fig = plt.figure(figsize=(fw, fw * h / w))
+        L, T, C = self._limpio()
+        if self.hoja:
+            x0, y0, x1, y1 = self.hoja
+            u = self.escala / 1000.0
+        else:  # sin componer (plano vacio de pruebas): hoja a la medida
+            x0, y0, x1, y1 = crecer(_envolvente([o[0] for o in self._elementos()]), 5.0)
+            u = (x1 - x0) / 880.0
+        w_mm, h_mm = (x1 - x0) / u, (y1 - y0) / u
+        fig = plt.figure(figsize=(w_mm / 25.4, h_mm / 25.4))
         ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
+        pt = 72.0 / 25.4  # puntos por milimetro
+        if self._fondo:  # dibujo original: tenue y detras de todo
+            segs = [np.array([p[:2] for p in f["pts"]] + ([f["pts"][0][:2]] if f["cerrada"] else [])) for f in self._fondo]
+            ax.add_collection(LineCollection(segs, colors="#c9c9c9", linewidths=0.12 * pt, zorder=0))
         por = {}
-        for pts, capa, cer in self.L:
-            a = list(pts) + ([pts[0]] if cer else [])
-            por.setdefault(capa, []).append(np.array([(p[0], p[1]) for p in a]))
+        for pts, capa, cer in L:
+            por.setdefault(capa, []).append(np.array(list(pts) + ([pts[0]] if cer else [])))
         for capa, segs in por.items():
-            c = aci.get(self.capas.get(capa, 7), "#444444")
-            base_ = capa.startswith("BASE") or capa == "LOT-AREA"
-            ax.add_collection(LineCollection(segs, colors=c, linewidths=0.35 if base_ else (1.6 if capa.startswith(("AP-TUB", "DS-TUB", "RE-MEDIA", "VIAL-EJE", "RAS-RASANTE", "MARCO")) else 0.7), zorder=1 if base_ else 3))
-        for x, y, r, capa in self.C:
-            ax.add_patch(plt.Circle((x, y), r, fill=False, ec=aci.get(self.capas.get(capa, 7), "#444444"), lw=0.9, zorder=4))
-        pt_m = 72 * fw / w  # puntos de fuente por metro de dibujo
-        for s, x, y, hh, capa, a_, rot in self.T:
-            fs = hh * pt_m * 0.95
-            if fs < 0.6:
-                continue
-            ax.text(x, y, s, fontsize=fs, ha={"MC": "center", "ML": "left", "MR": "right"}[a_], va="center", rotation=rot, rotation_mode="anchor",
-                    color=aci.get(self.capas.get(capa, 7), "#222222") if not capa.startswith("BASE") else "#888888", zorder=5)
+            c = "#c9c9c9" if capa == "00-ORIGINAL" else ACI_RGB.get(self.capas.get(capa, 7), "#444444")
+            base_ = capa.startswith("BASE")
+            ax.add_collection(LineCollection(segs, colors=c, linewidths=max(grosor_linea(capa) / 100.0, 0.13) * pt, zorder=1 if base_ else 3,
+                                             linestyles=[(0, (14, 3, 3, 3))] if tipo_linea(capa) == "CENTER" else "solid"))
+        for x, y, r, capa in C:
+            ax.add_patch(plt.Circle((x, y), r, fill=False, ec=ACI_RGB.get(self.capas.get(capa, 7), "#444444"), lw=0.3 * pt, zorder=4))
+        # fuente angosta con altura de mayuscula igual a la altura del texto, como en el DXF; si no hay, la de matplotlib reducida para que no se salga de sus celdas
+        fam, k_alt = "DejaVu Sans", 0.62 / 0.743 / 0.729
+        for f_, cap in (("Liberation Sans Narrow", 0.688), ("Arial Narrow", 0.716)):
+            try:
+                font_manager.findfont(f_, fallback_to_default=False)
+                fam, k_alt = f_, 1.0 / cap
+                break
+            except Exception:
+                pass
+        for s, x, y, hh, capa, a_, rot in T:
+            fs = hh / u * pt * k_alt
+            ax.text(x, y, s, fontsize=fs, family=fam, ha={"MC": "center", "ML": "left", "MR": "right"}[a_], va="center_baseline", rotation=rot, rotation_mode="anchor",
+                    color=ACI_RGB.get(self.capas.get(capa, 7), "#222222") if not capa.startswith("BASE") else "#888888", zorder=5)
         ax.set_xlim(x0, x1); ax.set_ylim(y0, y1)
         ax.set_aspect("equal"); ax.axis("off")
-        fig.savefig(ruta, dpi=110, facecolor="white")
-        fig.savefig(ruta[:-4] + ".pdf", facecolor="white")  # el mismo plano en PDF vectorial
+        fig.savefig(ruta, dpi=100, facecolor="white")
+        fig.savefig(ruta[:-4] + ".pdf", facecolor="white")
+        if Plano.juego is not None and Plano.juego.pdf is not None:
+            Plano.juego.pdf.savefig(fig, facecolor="white")
         plt.close(fig)
+
+
+class Juego:
+    """Juego de planos: junta las laminas conforme se guardan y al final las emite en orden, numeradas "n de N", con el indice de planos
+    en la primera, un PDF unico con todas (PROYECTO_planos.pdf) y el indice en texto (PROYECTO_indice_planos.csv)."""
+
+    def __init__(self, base):
+        self.base, self.planos, self.pdf = base, [], None
+        Plano.juego = self
+
+    def agregar(self, pl, base):
+        self.planos.append((pl, base))
+
+    def emitir(self):
+        Plano.juego = None
+        orden = {k: n for n, k in enumerate(ORDEN_JUEGO)}
+        self.planos = [p for _n, p in sorted(enumerate(self.planos), key=lambda t: (orden.get(t[1][0].clave, len(orden)), t[0]))]
+        N = len(self.planos)
+        if not N:
+            return []
+        for n, (pl, _b) in enumerate(self.planos):
+            pl.lamina = (n + 1, N)
+        for pl, _b in self.planos[1:]:
+            pl.componer()
+        p1 = self.planos[0][0]
+        anchos = [10, 22, 96, 20, 26]
+
+        def filas():
+            f = [["INDICE DE PLANOS"], ["No.", "CLAVE", "CONTENIDO", "ESCALA", "HOJA (cm)"]]
+            for n, (pl, _b) in enumerate(self.planos):
+                f.append(["%d" % (n + 1), pl.clave, pl.titulo if len(pl.titulo) <= 62 else pl.titulo[:60] + "...", "1:%s" % format(pl.escala, ",d") if pl.escala else "",
+                          "%d x %d" % (pl.formato[0] / 10, pl.formato[1] / 10) if pl.formato else ""])
+            return f
+        # la primera lamina lleva el indice; su propia escala se sabe hasta componerla, asi que se compone una copia de prueba con el cuadro del mismo tamano
+        import copy
+        prueba = copy.copy(p1)
+        prueba.L, prueba.T, prueba.C, prueba.cajas, prueba.capas, prueba.avisos = list(p1.L), list(p1.T), list(p1.C), [dict(c) for c in p1.cajas], dict(p1.capas), []
+        prueba.capa("CUADRO", 7)
+        prueba.tabla(0.0, -1e6, filas(), anchos, "CUADRO", hf=5.0, ht=2.0)
+        prueba.componer()
+        p1.escala, p1.formato = prueba.escala, prueba.formato
+        p1.capa("CUADRO", 7)
+        p1.tabla(0.0, -1e6, filas(), anchos, "CUADRO", hf=5.0, ht=2.0)
+        p1.escala = p1.formato = None
+        p1.componer()
+        try:
+            from matplotlib.backends.backend_pdf import PdfPages
+            self.pdf = PdfPages(self.base + "_planos.pdf")
+        except Exception:
+            self.pdf = None
+        Plano.juego = self  # para que cada lamina se agregue tambien al PDF unico
+        try:
+            for pl, b in self.planos:
+                pl.emitir(b)
+        finally:
+            Plano.juego = None
+            if self.pdf is not None:
+                self.pdf.close()
+        with open(self.base + "_indice_planos.csv", "w", encoding="utf-8") as fh:
+            fh.write("lamina,clave,contenido,escala,hoja_cm,texto_minimo_mm,archivo\n")
+            for n, (pl, b) in enumerate(self.planos):
+                fh.write('%d de %d,%s,"%s",1:%d,%d x %d,%.2f,%s\n' % (n + 1, N, pl.clave, pl.titulo, pl.escala, pl.formato[0] / 10, pl.formato[1] / 10, pl.texto_minimo(), os.path.basename(b)))
+        return self.planos
 
 
 # ------------------------------------------------------------------ red de calles subdividida en tramos
@@ -807,34 +1340,209 @@ def rot_de(g):
 
 
 # ------------------------------------------------------------------ planos
+def _eje_lote(g, via=None):
+    """Centro, direccion unitaria del fondo hacia el frente, fondo y ancho del rectangulo minimo que envuelve al lote.
+    El frente es el extremo mas cercano al eje de su calle; sin calle, se toma el lado largo."""
+    r = list(g.minimum_rotated_rectangle.exterior.coords)
+    if len(r) < 4:
+        c = g.representative_point()
+        return (c.x, c.y), (0.0, 1.0), 0.0, 0.0
+    c = ((r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2)
+    ejes = []
+    for p, q in ((r[0], r[1]), (r[1], r[2])):
+        d = math.hypot(q[0] - p[0], q[1] - p[1])
+        ejes.append(((q[0] - p[0]) / max(d, 1e-9), (q[1] - p[1]) / max(d, 1e-9), d))
+    (ax, ay, la), (bx, by, lb) = ejes
+    if via is not None:
+        def dif(ux, uy, ln):
+            return via.distance(Point(c[0] - ux * ln * 0.4, c[1] - uy * ln * 0.4)) - via.distance(Point(c[0] + ux * ln * 0.4, c[1] + uy * ln * 0.4))
+        da, db = dif(ax, ay, la), dif(bx, by, lb)
+        if abs(db) > abs(da):
+            ax, ay, la, lb, da = bx, by, lb, la, db
+        if da < 0:
+            ax, ay = -ax, -ay
+    elif lb > la:
+        ax, ay, la, lb = bx, by, lb, la
+    return c, (ax, ay), la, lb
+
+
+def _giro(ux, uy):
+    """Angulo de lectura (entre -90 y 90 grados) de un texto escrito a lo largo de la direccion (ux, uy)."""
+    r = math.degrees(math.atan2(uy, ux))
+    return r - 180 if r > 90 else (r + 180 if r <= -90 else r)
+
+
+def _rotular_lote(pl, l, vias, hn=1.6, ha=1.5):
+    """Numero y superficie del lote dentro de su lindero, sin encimarse: el numero hacia el frente y la superficie escrita a lo largo del fondo.
+    Devuelve los rectangulos ocupados y True si cupieron completos dentro del lote."""
+    g = l["geom"]
+    num, sup = l["num"].split("-")[1][1:], "%.2f" % l["area"]
+    via = None
+    try:
+        via = vias[l["via"]]["geom"]
+    except Exception:
+        pass
+    c, (ux, uy), D, W = _eje_lote(g, via)
+    ra, rp = _giro(ux, uy), _giro(-uy, ux)
+    den = g.buffer(0.10)
+    pt = lambda k: (c[0] + ux * D * k, c[1] + uy * D * k)
+    ops = [(pt(0.26), 0.0, pt(-0.10), ra), (pt(0.30), ra, pt(-0.10), ra), (pt(0.22), 0.0, pt(-0.16), ra), (pt(0.18), rp, pt(-0.18), rp), (pt(0.20), 0.0, pt(-0.20), rp),
+           (pt(0.20), 0.0, pt(-0.20), 0.0)]
+    for (pn, rn, pa_, ra_) in ops:
+        r1, r2 = rect_texto(num, pn[0], pn[1], hn, "MC", rn, 0.15), rect_texto(sup, pa_[0], pa_[1], ha, "MC", ra_, 0.15)
+        if den.contains(r1) and den.contains(r2) and not r1.intersects(r2):
+            pl.texto(num, pn[0], pn[1], hn, "LOT-NUMERO", rot=rn); pl.texto(sup, pa_[0], pa_[1], ha, "LOT-AREA", rot=ra_)
+            return [r1, r2], True
+    # lote irregular (el centro de su rectangulo cae fuera, o tiene forma de L): se busca lugar dentro del lindero, primero al numero y luego a la superficie
+    x, y, rn, ok1 = _lugar_libre(g, num, hn, [], paso=1.0, giros=(0.0, ra, rp), holgura=0.15)
+    r1 = rect_texto(num, x, y, hn, "MC", rn, 0.15)
+    pl.texto(num, x, y, hn, "LOT-NUMERO", rot=rn)
+    x, y, ra_, ok2 = _lugar_libre(g, sup, ha, [r1], paso=1.0, giros=(ra, rp, 0.0), holgura=0.15)
+    pl.texto(sup, x, y, ha, "LOT-AREA", rot=ra_)
+    return [r1, rect_texto(sup, x, y, ha, "MC", ra_, 0.15)], ok1 and ok2
+
+
+def _lugar_libre(g, s, h, ocupados, paso=2.0, giros=(0.0,), holgura=0.5):
+    """Punto y giro dentro de g donde el texto s de altura h cabe sin encimarse con los rectangulos ocupados; el mas cercano al centro.
+    Devuelve (x, y, giro, limpio); si no hay lugar limpio, el que menos se encima."""
+    from shapely.strtree import STRtree
+    arbol = STRtree(ocupados) if ocupados else None
+    c = g.centroid
+    mnx, mny, mxx, mxy = g.bounds
+    pts = [(x, y) for x in np.arange(mnx, mxx + paso, paso) for y in np.arange(mny, mxy + paso, paso)]
+    pts.sort(key=lambda p: (p[0] - c.x) ** 2 + (p[1] - c.y) ** 2)
+    mejor = None
+    for x, y in pts[:4000]:
+        for rot in giros:
+            r = rect_texto(s, x, y, h, "MC", rot, holgura)
+            if not g.contains(r):
+                continue
+            enc = sum(r.intersection(ocupados[int(i)]).area for i in arbol.query(r)) if arbol is not None else 0.0
+            if enc <= 1e-9:
+                return x, y, rot, True
+            if mejor is None or enc < mejor[0]:
+                mejor = (enc, x, y, rot)
+    if mejor:
+        return mejor[1], mejor[2], mejor[3], False
+    p = g.representative_point()
+    return p.x, p.y, giros[0], False
+
+
+def _rotular_area(pl, g, clave, capa, ocupados, hc=2.2, hs=1.8, con_sup=True):
+    """Clave y superficie de un area (cesion, comercial, infraestructura) dentro de su poligono; si no cabe en horizontal se escribe a lo largo
+    del poligono; si no cabe con superficie, solo la clave. Devuelve 2 si puso clave y superficie, 1 si solo la clave y 0 si no cupo nada."""
+    c, (ux, uy), _D, _W = _eje_lote(g)
+    giros = (0.0, _giro(ux, uy))
+    sup = "%s m2" % format(g.area, ",.2f")
+    if con_sup:
+        ancho = clave + " = " + sup  # en un renglon: se busca lugar para el renglon completo
+        x, y, rot, ok = _lugar_libre(g, ancho, hs, ocupados, paso=1.5, giros=giros)
+        if ok:
+            pl.texto(ancho, x, y, hs, capa, rot=rot)
+            ocupados.append(rect_texto(ancho, x, y, hs, "MC", rot, 0.3))
+            return 2
+    x, y, rot, ok = _lugar_libre(g, clave, hc, ocupados, paso=1.0, giros=giros)
+    if ok:
+        pl.texto(clave, x, y, hc, capa, rot=rot)
+        ocupados.append(rect_texto(clave, x, y, hc, "MC", rot, 0.3))
+        return 1
+    return 0
+
+
+def _rumbo(dx, dy):
+    """Rumbo de un lado (N 45°30'15\" E) a partir de sus proyecciones."""
+    az = math.degrees(math.atan2(dx, dy)) % 360.0
+    ns, ew = ("N" if az <= 90 or az >= 270 else "S"), ("E" if az <= 180 else "W")
+    a = az if az <= 90 else (180 - az if az <= 180 else (az - 180 if az <= 270 else 360 - az))
+    seg = int(round(a * 3600))
+    return "%s %02d°%02d'%02d\" %s" % (ns, seg // 3600, seg % 3600 // 60, seg % 60, ew)
+
+
+def cuadro_construccion(pl, E, capa="LOT-VERTICE", max_vertices=40):
+    """Numera los vertices del poligono del predio en la planta y devuelve las filas del cuadro de construccion (lado, rumbo, distancia,
+    coordenadas y colindancia). Las colindancias salen de P['colindancias'] (una por lado, en el orden del cuadro); sin dato queda 'por indicar'.
+    Devuelve None si el poligono tiene mas vertices que max_vertices (lindero curvo: el cuadro no cabria en la lamina)."""
+    site = max(polis(E["site"]), key=lambda q: q.area)
+    v = list(site.exterior.simplify(0.01).coords)[:-1]
+    if len(v) > max_vertices or len(v) < 3:
+        return None
+    if site.exterior.is_ccw:
+        v = v[::-1]  # sentido de las manecillas
+    k = max(range(len(v)), key=lambda i: (v[i][1], -v[i][0]))  # el vertice 1 es el de mas al norte
+    v = v[k:] + v[:k]
+    pl.capa(capa, 7)
+    col = list(E["P"].get("colindancias") or [])
+    cx, cy = site.centroid.x, site.centroid.y
+    filas = [["CUADRO DE CONSTRUCCION DEL POLIGONO"], ["LADO", "RUMBO", "DIST. (m)", "V", "X", "Y", "COLINDANCIA"]]
+    for i, p in enumerate(v):
+        q = v[(i + 1) % len(v)]
+        d = math.hypot(p[0] - cx, p[1] - cy)
+        ox, oy = (p[0] - cx) / max(d, 1e-9), (p[1] - cy) / max(d, 1e-9)
+        pl.circ(p[0], p[1], 1.0, capa)
+        pl.texto(str(i + 1), p[0] + ox * 4.0, p[1] + oy * 4.0, 2.6, capa)
+        c_ = str(col[i]) if i < len(col) and col[i] else "por indicar"
+        filas.append(["%d - %d" % (i + 1, (i + 1) % len(v) + 1), _rumbo(q[0] - p[0], q[1] - p[1]), float(math.hypot(q[0] - p[0], q[1] - p[1])), "%d" % ((i + 1) % len(v) + 1),
+                      float(q[0]), float(q[1]), c_ if len(c_) <= 22 else c_[:20] + ".."])
+        if i < len(col) and col[i]:  # colindancia rotulada por fuera del lado
+            mx, my = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+            ux, uy = (q[0] - p[0]), (q[1] - p[1])
+            ln = math.hypot(ux, uy)
+            nx, ny = uy / max(ln, 1e-9), -ux / max(ln, 1e-9)
+            if (mx + nx - cx) ** 2 + (my + ny - cy) ** 2 < (mx - cx) ** 2 + (my - cy) ** 2:
+                nx, ny = -nx, -ny
+            pl.texto("COLINDA CON %s" % str(col[i]).upper(), mx + nx * 4.0, my + ny * 4.0, 2.2, capa, rot=_giro(ux, uy))
+    filas.append(["SUPERFICIE", "", float(site.area), "", "", "", "m2"])
+    return filas
+
+
 def plano_lot(E, ent, base):
     pl = Plano("LOT-01", "PLANO MANZANERO Y DE LOTIFICACION", E, ent)
-    pl.capa("LOT-NUMERO", 2); pl.capa("LOT-AREA", 8); pl.capa("MZ-NUMERO", 1); pl.capa("USO-TEXTO", 3); pl.capa("CUADRO", 7)
-    pl.base(lotes_txt=True, tenue=False)
+    pl.capa("LOT-NUMERO", 7); pl.capa("LOT-AREA", 8); pl.capa("LOT-MANZANA", 1); pl.capa("LOT-USO", 3); pl.capa("CUADRO", 7)
+    pl.base(tenue=False)
     mz = {}
     for l in E["lotes"]:
         mz.setdefault(l["mz"], []).append(l)
     filas = [["CUADRO DE MANZANAS"], ["MANZANA", "LOTES", "SUPERFICIE (m2)", "LOTE PROM. (m2)"]]
+    ocupados, apretados, mz_enc = [], 0, 0
     for m in sorted(mz):
-        U = unary_union([l["geom"] for l in mz[m]])
-        c = max(polis(U), key=lambda q: q.area).representative_point()
-        pl.texto("MZ-%02d" % m, c.x, c.y, 5.0, "MZ-NUMERO")
+        rect = []
+        for l in mz[m]:
+            r, ok = _rotular_lote(pl, l, E["vias"])
+            rect += r; apretados += not ok
+        U = max(polis(unary_union([l["geom"] for l in mz[m]]).buffer(0.05)), key=lambda q: q.area)
+        _c, (ux, uy), _D, _W = _eje_lote(U)
+        for hm in (4.0, 3.2, 2.6):  # el numero de manzana va donde no tapa ningun rotulo de lote: horizontal o a lo largo de la manzana; si no hay hueco, mas chico
+            x, y, rm, ok = _lugar_libre(U, "MZ-%02d" % m, hm, rect, paso=1.5, giros=(0.0, _giro(ux, uy)), holgura=0.3)
+            if ok:
+                break
+        mz_enc += not ok
+        pl.texto("MZ-%02d" % m, x, y, hm, "LOT-MANZANA", rot=rm)
+        ocupados += rect + [rect_texto("MZ-%02d" % m, x, y, hm, "MC", rm, 0.3)]
         a = sum(l["area"] for l in mz[m])
         filas.append(["MZ-%02d" % m, len(mz[m]), float(a), float(a / len(mz[m]))])
     filas.append(["TOTAL", len(E["lotes"]), float(sum(l["area"] for l in E["lotes"])), float(sum(l["area"] for l in E["lotes"]) / max(len(E["lotes"]), 1))])
+    sin = []
     for nom, k in (("ACD", "acd"), ("CB", "cb"), ("CC", "cc"), ("INU", "inu"), ("PTAR", "ptar")):
         for i, g in enumerate(E[k]):
-            if g.area > 60:
-                c = g.representative_point()
-                pl.texto("%s-%02d" % (nom, i + 1), c.x, c.y + 1.5, 2.2, "USO-TEXTO"); pl.texto("%.2f m2" % g.area, c.x, c.y - 1.5, 1.6, "USO-TEXTO")
+            if not _rotular_area(pl, g, "%s-%02d" % (nom, i + 1), "LOT-USO", ocupados):
+                sin.append("%s-%02d" % (nom, i + 1))
+    pl.rotulos = dict(lotes_apretados=apretados, manzanas_encimadas=mz_enc, areas_sin_rotulo=sin)
     x0 = E["site"].bounds[2] + 30
-    y = pl.tabla(x0, E["site"].bounds[3], filas, [40, 30, 50, 50], "CUADRO")
+    y = pl.tabla(x0, E["site"].bounds[3], filas, [40, 30, 50, 50], "CUADRO", hf=5.5, ht=2.3)
     r, b = E["res"], E["res"]["bruta"]
     f2 = [["CUADRO DE AREAS"], ["CONCEPTO", "SUPERFICIE (m2)", "% BRUTA"]]
     for nom, val in (("Area bruta", b), ("Zona federal", r["restriccion"]), ("Habitacional", r["habitacional"]), ("Comercial", r["comercial"]),
                      ("Casa club (privativa)", r["casa_club"]), ("Vialidad", r["vialidad"]), ("Infraestructura", r["infra"]), ("Area de cesion", r["cesion"])):
         f2.append([nom, float(val), float(100 * val / b)])
-    pl.tabla(x0, y - 15, f2, [80, 50, 40], "CUADRO")
+    y = pl.tabla(x0, y - 15, f2, [80, 50, 40], "CUADRO", hf=5.5, ht=2.3)
+    fc = cuadro_construccion(pl, E)
+    if fc:
+        y = pl.tabla(x0, y - 15, fc, [18, 32, 24, 10, 30, 32, 28], "CUADRO", hf=5.0, ht=2.0)
+    pl.notas(x0, y - 14, "NOTAS", [
+        "1. Dentro de cada lote: numero de lote y superficie en m2. Claves: MZ manzana, ACD area de cesion para destinos,",
+        "   CB y CC comercial y de servicios, INU infraestructura, PTAR planta de tratamiento.",
+        "2. Las areas sin rotulo en la planta por su tamano estan en el cuadro del plano ACD-01." if sin else "2. Las areas de cesion se detallan en el plano ACD-01.",
+        "3. Colindancias por indicar por el propietario conforme a su escritura."], h=2.0)
     pl.guardar(base + "_LOT-01_manzanero")
     return len(mz)
 
@@ -2173,20 +2881,53 @@ def plano_esc(E, ent, base, Q, nodos, segs, ady):
 
 def plano_acd(E, ent, base):
     pl = Plano("ACD-01", "AREAS DE CESION PARA DESTINOS", E, ent)
-    pl.capa("ACD-LIMITE", 3); pl.capa("ACD-TEXTO", 3); pl.capa("CUADRO", 7)
+    pl.capa("ACD-LIMITE", 3); pl.capa("ACD-TEXTO", 3); pl.capa("ACD-REFERENCIA", 3); pl.capa("CUADRO", 7)
     pl.base()
     filas = [["CUADRO DE AREAS DE CESION"], ["CLAVE", "TIPO", "SUPERFICIE (m2)"]]
     tot = 0.0
+    ocupados, fuera = [], []
     for nom, k, tipo in (("ACD", "acd", "Area verde / espacio abierto"), ("AV", "islas", "Isleta verde"), ("PTAR", "ptar", "Planta de tratamiento")):
         for i, g in enumerate(E[k]):
             pl.pol(g, "ACD-LIMITE")
-            c = g.representative_point()
-            if g.area > 40:
-                pl.texto("%s-%02d" % (nom, i + 1), c.x, c.y + 1.6, 2.4, "ACD-TEXTO"); pl.texto("%.2f m2" % g.area, c.x, c.y - 1.6, 1.7, "ACD-TEXTO")
+            if not _rotular_area(pl, g, "%s-%02d" % (nom, i + 1), "ACD-TEXTO", ocupados):
+                fuera.append(("%s-%02d" % (nom, i + 1), g))
             filas.append(["%s-%02d" % (nom, i + 1), tipo, float(g.area)]); tot += g.area
+    # las cesiones en las que no cabe ni la clave se identifican con una referencia: la clave en la calle mas cercana y una raya al poligono
+    libre = E["site"].difference(unary_union([l["geom"] for l in E["lotes"]] + [g for k in ("acd", "islas", "ptar", "cb", "cc", "inu") for g in E[k]]).buffer(0.3))
+    sin = []
+    for clave, g in fuera:
+        c = g.representative_point()
+        ok = False
+        for radio in (25.0, 50.0, 100.0):
+            for q in sorted([q for q in polis(libre.intersection(c.buffer(radio))) if q.area > 20.0], key=lambda q: q.distance(c)):
+                x, y, rot, ok = _lugar_libre(q, clave, 2.2, ocupados, paso=1.0)
+                if ok:
+                    break
+            if ok:
+                break
+        if not ok:  # ni asi: la clave va sobre el poligono aunque lo rebase, para que ninguna cesion quede sin identificar
+            sin.append(clave)
+            x, y = c.x, c.y
+            pl.texto(clave, x, y, 2.2, "ACD-TEXTO")
+            continue
+        pl.texto(clave, x, y, 2.2, "ACD-TEXTO")
+        ocupados.append(rect_texto(clave, x, y, 2.2, "MC", 0.0, 0.3))
+        p, q = nearest_points(rect_texto(clave, x, y, 2.2, "MC", 0.0, 0.2), g)
+        pl.linea([(p.x, p.y), (c.x, c.y)], "ACD-REFERENCIA")
+    pl.rotulos = dict(areas_con_clave_encimada=sin, areas_con_referencia=[c for c, _g in fuera if c not in sin])
     b = E["res"]["bruta"]
-    filas += [["TOTAL", "", float(tot)], ["% del area bruta", "", float(100 * tot / b)], ["Requerido (16 % del area bruta)", "", float(E["P"]["cesion_pct"] / 100 * b)]]
-    pl.tabla(E["site"].bounds[2] + 30, E["site"].bounds[3], filas, [50, 70, 45], "CUADRO", hf=5.0, ht=2.1)
+    pct = float(E["P"]["cesion_pct"])
+    filas += [["TOTAL", "", float(tot)], ["% del area bruta", "", float(100 * tot / b)], ["Requerido (%s %% del area bruta)" % format(pct, "g"), "", float(pct / 100 * b)]]
+    x0 = E["site"].bounds[2] + 30
+    y = pl.tabla(x0, E["site"].bounds[3], filas, [50, 70, 45], "CUADRO", hf=5.0, ht=2.1)
+    fc = cuadro_construccion(pl, E, capa="ACD-VERTICE")
+    if fc:
+        y = pl.tabla(x0, y - 15, fc, [18, 32, 24, 10, 30, 32, 28], "CUADRO", hf=5.0, ht=2.0)
+    pl.simb.update({"ACD-VERTICE": "Vertice del poligono", "ACD-REFERENCIA": "Referencia a la clave de la cesion"})
+    pl.notas(x0, y - 14, "NOTAS", [
+        "1. Cada area de cesion lleva su clave y, donde cabe, su superficie; todas estan en el cuadro.",
+        "2. Las areas angostas se identifican con su clave en la calle y una raya de referencia.",
+        "3. Colindancias por indicar por el propietario conforme a su escritura."], h=2.0)
     pl.guardar(base + "_ACD-01_areas_de_cesion")
     return tot
 
@@ -2782,6 +3523,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     base = os.path.join(a.out, E["P"]["proyecto"].replace(" ", "_"))
     nodos, segs, ady = red(E, Q)
+    juego = Juego(base)  # las laminas se emiten juntas al final: numeradas "n de N", con indice y PDF unico
     nm = plano_lot(E, ent, base)
     plano_vtra(E, ent, base)
     mal = plano_ras(E, ent, base, nodos, Q)
@@ -2792,6 +3534,7 @@ def main():
     R = calc_re(E, Q, nodos, segs, ady); rr = planos_re(E, ent, base, Q, nodos, segs, R)
     re_ = plano_esc(E, ent, base, Q, nodos, segs, ady)
     rp_ = plano_pav(E, ent, base, Q)
+    juego.emitir()
     memoria(E, Q, nodos, segs, D, A, R, base + "_memoria_calculo.xlsx", nS, sS)
     import json
     print(json.dumps(dict(manzanas=nm, calles=len({v.get("calle") for v in E["vias"]}), tramos=len(segs), nodos=len(nodos), rasantes_fuera=mal, cesion=acd,

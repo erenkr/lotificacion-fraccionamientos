@@ -31,4 +31,15 @@ def test_once_laminas_sin_encimados(salida, raiz, dxf_ejemplo, tmp_path, capsys)
                                  "--params", os.path.join(raiz, "ejemplos", "parametros_planos.json")])
     capsys.readouterr()
     assert len(r) == 11
-    assert [t for _clave, _n, mal in r for t in mal] == []
+    assert [t for _clave, _n, mal, _avisos, _pl in r for t in mal] == []  # sin encimados, todo en el marco, fondo presente, DXF limpio
+    assert [pl.lamina for *_x, pl in r] == [(n + 1, 11) for n in range(11)]  # numeracion corrida del juego
+    assert [clave for clave, *_x in r] == planos_orden()
+    assert all(pl.escala in (500, 750, 1000, 1250, 1500, 2000) and pl.formato[1] in (600.0, 900.0) for *_x, pl in r)
+    assert all(pl.texto_minimo() >= 2.0 - 1e-6 for *_x, pl in r)
+    for nombre in ("EJEMPLO_planos.pdf", "EJEMPLO_indice_planos.csv"):
+        assert os.path.getsize(os.path.join(str(tmp_path), nombre)) > 0
+
+
+def planos_orden():
+    import planos
+    return list(planos.ORDEN_JUEGO)

@@ -25,14 +25,14 @@ def test_cesion_del_16_por_ciento(salida):
     assert res["lotes"] > 0
 
 
-def test_once_laminas_sin_encimados(salida, raiz, dxf_ejemplo, tmp_path, capsys):
+def test_laminas_sin_encimados(salida, raiz, dxf_ejemplo, tmp_path, capsys):
     import revisar_laminas
     r = revisar_laminas.revisar([os.path.join(salida, "EJEMPLO_estado.pkl"), "--out", str(tmp_path), "--dxf", dxf_ejemplo,
                                  "--params", os.path.join(raiz, "ejemplos", "parametros_planos.json")])
     capsys.readouterr()
-    assert len(r) == 11
+    assert len(r) == len(planos_orden()) == 12  # once planos; el de rasantes va en dos laminas (planta y perfiles)
     assert [t for _clave, _n, mal, _avisos, _pl in r for t in mal] == []  # sin encimados, todo en el marco, fondo presente, DXF limpio
-    assert [pl.lamina for *_x, pl in r] == [(n + 1, 11) for n in range(11)]  # numeracion corrida del juego
+    assert [pl.lamina for *_x, pl in r] == [(n + 1, 12) for n in range(12)]  # numeracion corrida del juego
     assert [clave for clave, *_x in r] == planos_orden()
     assert all(pl.escala in (500, 750, 1000, 1250, 1500, 2000) and pl.formato[1] in (600.0, 900.0) for *_x, pl in r)
     assert all(pl.texto_minimo() >= 2.0 - 1e-6 for *_x, pl in r)

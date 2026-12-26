@@ -37,7 +37,8 @@ Resultado de las rondas de revisión por especialidad (urbanismo, vialidad, hidr
 ### Corregido
 
 - Rasantes: la pendiente mínima se obliga en todos los tramos. Los cruces se fijan de abajo hacia arriba desde las salidas del agua y nunca se bajan; el desnivel que falta se da con terraplén, que se reporta.
-- Transiciones en los cruces: una calle local que sale de la avenida siempre se revisa contra el bombeo de la avenida (antes, si cruzaba al otro lado, solo se revisaba como calle continua). Se dibujan punteadas en los perfiles de N-R-01.
+- Empate con la avenida dentro de la rasante: la calle local que baja desde la avenida sigue el bombeo hasta la guarnición y sale con una sola curva vertical, sin punto bajo; la que sube conserva su tangente y su quiebre se reporta con su valor. Ya no se dibuja ninguna rasante distinta de la calculada: perfiles, terracerías, drenaje y agua usan el mismo perfil.
+- Rasantes en dos láminas: N-R-01 (planta con cadenamientos, cotas y cuadros) y N-R-02 (perfiles), con textos de 2 mm impresos. En las plantas, el eje se interrumpe bajo el nombre de la calle.
 - Estaciones de perfil y de terracerías: los cruces y los cadenamientos cerrados a cada 20 m de la planta. Los perfiles se dibujan con el cadenamiento creciente de izquierda a derecha, con escala de elevaciones y datos completos de curva vertical.
 - El motor recibe `pavimento` y `geocelda`; `resumen.json` dice con qué pavimento midió la caja de las terracerías.
 - Adoquín: 8 cm sobre cama de 3 cm con a = 0.42, que da el SN de 1.82 de ICPI Tech Spec 4 (antes 0.44 sobre 12 cm, sin fuente).

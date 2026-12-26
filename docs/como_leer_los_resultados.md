@@ -4,7 +4,7 @@ Qué es cada archivo que entrega la herramienta, cómo interpretarlo y qué dato
 
 Contenido:
 
-1. [Por dónde empezar](#1-por-dónde-empezar)
+1. [Por dónde empezar: el RESUMEN](#1-por-dónde-empezar-el-resumen)
 2. [Los planos](#2-los-planos)
 3. [Las memorias de cálculo](#3-las-memorias-de-cálculo)
 4. [Los libros de Excel](#4-los-libros-de-excel)
@@ -12,45 +12,55 @@ Contenido:
 6. [Cómo cambiar un dato en azul](#6-cómo-cambiar-un-dato-en-azul)
 7. [Supuestos que debes sustituir](#supuestos-que-debes-sustituir)
 
-Los nombres de archivo de esta guía son los del ejemplo incluido. Con tu predio, en lugar de `EJEMPLO` aparece el nombre de tu proyecto.
+Los nombres de archivo de esta guía son los del ejemplo incluido. Con tu predio, en lugar de `EJEMPLO` aparece el nombre de tu proyecto. Todo está en la carpeta `salida/NOMBRE_DEL_PROYECTO`.
 
 ---
 
-## 1. Por dónde empezar
+## 1. Por dónde empezar: el RESUMEN
 
-<!-- CONFIRMAR AL FUSIONAR: nombre y formato del RESUMEN que deja fraccionar.py, y carpetas 01 a 04. Hoy el resumen es el archivo _resumen.json y la hoja RESUMEN de _cuadros.xlsx. -->
-1. **El RESUMEN.** Superficies, número de lotes y observaciones.
-2. **Las observaciones.** Es la lista de lo que el programa encontró y no resolvió solo. Están en la hoja OBSERVACIONES de `EJEMPLO_cuadros.xlsx`. Cada una dice qué pasa y, casi siempre, qué hacer.
-3. **La imagen de la lotificación** (`EJEMPLO_lotificacion.png`). Un vistazo basta para saber si la traza tiene sentido.
-4. Después, los planos y las memorias.
+Abre `RESUMEN.html` con doble clic (o `RESUMEN.txt` con el Bloc de notas). Trae, en este orden:
+
+| Parte | Qué dice | Qué hacer |
+|---|---|---|
+| Números clave | Área, lotes, porcentajes de habitacional, comercial, vialidad y cesión, terracerías, traza elegida | Ver si es lo que esperabas |
+| Ingenierías | Un renglón por red: pozos, metros de tubería, presiones, transformadores, luminarias, pavimento | Ver órdenes de magnitud |
+| **Puntos por revisar** | Lo que quedó fuera de lo pedido: cesión distinta, zonas sin calle, vendible o vialidad fuera de meta, revisiones de ingeniería que no pasan | **Atender cada uno.** Si dice "Ninguno", todo quedó dentro de lo pedido |
+| Observaciones de la lotificación | Lo que el programa encontró y decidió o no pudo resolver; la norma aplicada y sus datos sin fuente | Leerlas todas |
+| Avisos de los datos de entrada | Avisos del DXF, de los parámetros y de la composición de los planos | Leerlos |
+| **Supuestos por confirmar** | Los valores de cálculo que siguen por omisión, y quién los confirma | Sustituirlos antes de un trámite |
+| Trazas evaluadas | Todas las trazas que probó, con lotes y puntaje | Ver qué tan cerca quedaron las demás |
+| Contenido del paquete | Lista de archivos | — |
 
 Ejemplos de observaciones reales del predio de muestra:
 
 - "Local: banqueta de 1.20 m en 2 lado(s); la NOM-004-SEDATU-2023 pide 2.50 m mínimo en vía terciaria... Confirmar con el municipio o el régimen de condominio."
 - "Lotes mayores a 270 m² (2.25 veces el lote tipo): 5... Su frente no alcanza para partirlos..."
-- "Cruces: 3 quiebres de pendiente mayores a 0.5 %... piden curva vertical o meseta en el ejecutivo."
+- "Norma: datos sin fuente verificada: capturar del ordenamiento vigente (Jalisco): banqueta de la vialidad local."
 
 Una observación no es un error del programa. Es un punto que debe decidir el proyectista.
+
+Con el ejemplo, el RESUMEN dice 393 lotes, cesión de 16.00 % y 0 puntos por revisar.
 
 ---
 
 ## 2. Los planos
 
-Son 11. Cada uno sale en tres formatos: **DXF** (para editar en AutoCAD), **PDF** (para imprimir y compartir) y **PNG** (imagen para ver rápido).
+Son 11. Cada uno sale en **PDF** (carpeta `01_Planos_PDF`, para imprimir y compartir) y en **DXF** (carpeta `02_Planos_DXF`, para editar en AutoCAD). Además, `EJEMPLO_planos.pdf` trae los 11 en un solo archivo, numerados "1 de 11", con el **índice de planos** en la primera lámina.
 
-<!-- CONFIRMAR AL FUSIONAR: formato de lámina estándar, escala normalizada y PDF único del juego de planos. Indicar aquí el tamaño de lámina, las escalas posibles y el nombre del PDF único. -->
-Los planos salen en formato de lámina estándar, a una escala normalizada, y además en un solo PDF con el juego completo.
+**Lámina y escala.** Cada plano sale en una lámina apaisada de tamaño estándar: 90 × 60, 120 × 90, 150 × 90 o 180 × 90 cm. El programa elige la lámina y una escala normalizada (1:500, 1:750, 1:1000, 1:1250, 1:1500 o 1:2000) en las que cabe cada plano. Por eso no todas las láminas del juego miden lo mismo: en el ejemplo, ocho salen de 90 × 60, dos de 120 × 90 y una de 150 × 90. El índice dice la escala y el tamaño de cada una. Un predio muy grande puede pedir una lámina más larga o una escala menor.
 
-Todos los planos llevan el dibujo original del predio de fondo, en tono tenue; el norte; el rótulo con escala gráfica, y un cuadro de datos. Cada plano trae solo lo de su especialidad.
+**Para imprimir**, manda cada PDF a su tamaño real (sin "ajustar a la página") para que la escala se conserve.
+
+Todos los planos llevan el dibujo original del predio de fondo, en tono tenue (en el DXF y en el PDF); el norte; el rótulo con la escala, y un cuadro de datos. Cada plano trae solo lo de su especialidad.
 
 | Clave | Plano | Qué muestra | Qué revisar |
 |---|---|---|---|
 | LOT-01 | Manzanero y lotificación | Manzanas y lotes numerados, usos, cuadro de manzanas y cuadro de áreas | Que la traza y el número de lotes sean lo que esperabas |
-| VTRA-01 | Vialidades | Ejes de calle con su tramo, jerarquía y sección; radios de retorno; cuadro de vialidades; secciones tipo | Secciones contra lo que pide el municipio |
-| N-R-01 | Niveles y rasantes | Planta con cadenamientos a cada 20 m y perfiles longitudinales (terreno y rasante) de cada calle; cuadro de cruceros | Pendientes, cortes y terraplenes; cruces que piden curva vertical |
+| VTRA-01 | Vialidades | Ejes de calle con su tramo, jerarquía y sección; radios de retorno; cuadro de vialidades; secciones tipo acotadas | Secciones contra lo que pide el municipio |
+| N-R-01 | Niveles y rasantes | Planta con cadenamientos a cada 20 m; perfiles longitudinales (terreno y rasante) de cada calle, con las transiciones de los cruces en línea punteada; cuadro de cruceros y cuadro de puntos bajos | Pendientes, cortes y terraplenes; a dónde sale el agua de cada punto bajo |
 | ACD-01 | Áreas de cesión | Cada polígono de cesión con su superficie; cuadro de áreas de cesión | Que la cesión sume el porcentaje requerido y tenga frente a calle |
 | DS-01 | Drenaje sanitario | Atarjeas y colectores por vialidad, con diámetro, longitud y pendiente por tramo; pozos de visita; cuadro de pozos y resumen de la red | Tramos marcados REVISAR; profundidad de pozos; punto de descarga |
-| AP-01 | Agua potable | Red por vialidad con diámetros; resumen de la red | Presiones; la fuente es un tanque supuesto |
+| AP-01 | Agua potable | Red por vialidad con diámetros; hidrantes contra incendio (H); resumen de la red | Presiones; la fuente es un tanque supuesto |
 | MT-01 | Media tensión | Línea de media tensión y transformadores; balance de fases | Punto de conexión con CFE |
 | BT-01 | Baja tensión | Circuitos de 240/120 V, registros y acometidas; cuadro de circuitos | Caída de tensión y capacidad del cable por circuito |
 | AL-01 | Alumbrado público | Postes y circuitos; luminarias por calle y resumen | Separación entre postes; falta el estudio fotométrico |
@@ -59,18 +69,19 @@ Todos los planos llevan el dibujo original del predio de fondo, en tono tenue; e
 
 Notas para leerlos:
 
-- Los **cadenamientos a cada 20 m** aparecen solo en N-R-01. En VTRA-01 cada tramo trae anotado su cadenamiento inicial y final.
+- Los **cadenamientos** aparecen solo en N-R-01.
 - En N-R-01 y PAV-01 la **escala vertical está exagerada 5 veces** para que se aprecien las pendientes.
 - Todas las redes (agua, drenaje, eléctrica, alumbrado) corren **solo por vialidad o área de cesión**, nunca sobre lotes.
-- Si marcaste `SALIDA 2`, aparece dibujada. Recuerda que el programa no la liga a la red vial.
+- Si marcaste `SALIDA 2`, aparece dibujada. Las observaciones dicen si el programa la ligó a la red o si descartó la liga, y por qué.
+- Si un aviso dice que hay textos de menos de 2 mm impresos, esos textos se leen mal en papel: revisa ese plano en pantalla o imprímelo más grande.
 
-El paso de lotificación deja además tres imágenes rápidas: `_lotificacion.png` (la traza), `_cos.png` (la lotificación con el desplante máximo de cada lote) y `_rasantes.png` (rasantes sobre el terreno), y un `_lotificacion.dxf`.
+En `01_Planos_PDF` hay además tres imágenes rápidas: `_lotificacion.png` (la traza), `_cos.png` (la lotificación con el desplante máximo de cada lote) y `_rasantes.png` (rasantes sobre el terreno). En `02_Planos_DXF` está también `_lotificacion.dxf`.
 
 ---
 
 ## 3. Las memorias de cálculo
 
-Son 5 documentos de Word. Todos terminan con la sección **"Supuestos y pendientes que deben confirmarse"**. Léela siempre: dice qué datos no vienen de una factibilidad ni de un estudio.
+Son 5 documentos de Word, en `03_Memorias_de_calculo`. Todos terminan con la sección **"Supuestos y pendientes que deben confirmarse"**. Léela siempre: dice qué datos no vienen de una factibilidad ni de un estudio.
 
 | Archivo | Qué calcula | Qué no incluye |
 |---|---|---|
@@ -78,7 +89,7 @@ Son 5 documentos de Word. Todos terminan con la sección **"Supuestos y pendient
 | `EJEMPLO_memoria_alcantarillado_sanitario.docx` | Gastos y funcionamiento hidráulico por tramo, a tubo lleno y parcialmente lleno; cárcamos de bombeo si se necesitan | Perfiles de la red, detalles de pozos, diseño de la planta de tratamiento |
 | `EJEMPLO_memoria_pluvial.docx` | Sentido de escurrimiento por vialidad y gasto por punto bajo, con el método racional | Colectores pluviales, obras de retención, estudio hidrológico de cauces |
 | `EJEMPLO_memoria_electrica.docx` | Demanda y transformadores, media tensión y balance de fases, caída de tensión en baja tensión, alumbrado | Corto circuito, coordinación de protecciones, sistema de tierras, estudio fotométrico |
-| `EJEMPLO_memoria_rasantes_y_pavimentos.docx` | Rasantes por tramo, transiciones en los cruces, terracerías y su balance, estructura de pavimento por tipo de calle con AASHTO 93 | Curvas verticales dibujadas en el perfil; estabilidad de taludes |
+| `EJEMPLO_memoria_rasantes_y_pavimentos.docx` | Rasantes por tramo, transiciones en los cruces, terracerías y su balance, estructura de pavimento por tipo de calle con AASHTO 93 | Estabilidad de taludes y muros |
 
 ---
 
@@ -86,7 +97,7 @@ Son 5 documentos de Word. Todos terminan con la sección **"Supuestos y pendient
 
 Son tres. Tienen fórmulas: si cambias un dato, los resultados que dependen de él se recalculan.
 
-### 4.1 `EJEMPLO_cuadros.xlsx` (lo deja la lotificación)
+### 4.1 `EJEMPLO_cuadros.xlsx` (en `04_Cuadros_de_areas`; lo deja la lotificación)
 
 | Hoja | Contenido |
 |---|---|
@@ -100,7 +111,7 @@ Son tres. Tienen fórmulas: si cambias un dato, los resultados que dependen de �
 | OBSERVACIONES | La lista de observaciones |
 | RASANTES | Perfil de cada calle a cada 5 m: terreno natural y rasante |
 
-### 4.2 `EJEMPLO_memoria_calculo.xlsx` (lo deja el paso de planos)
+### 4.2 `EJEMPLO_memoria_calculo.xlsx` (en `03_Memorias_de_calculo`)
 
 Es el libro de cálculo de las ingenierías. Es el respaldo numérico de los planos y de las memorias en Word.
 
@@ -115,10 +126,10 @@ Es el libro de cálculo de las ingenierías. Es el respaldo numérico de los pla
 | PLUVIAL | Gasto por punto bajo |
 | ELECTRICO | Cuadro de cargas por transformador, balance de fases y alumbrado. Los parámetros eléctricos están en azul, en las columnas N a Q |
 | BAJA_TENSION | Caída de tensión y capacidad por circuito, con estatus |
-| TERRACERIAS | Volúmenes de corte y terraplén por cadenamiento |
+| TERRACERIAS | Volúmenes de corte y terraplén por cadenamiento, altura en el eje, curva masa por tramo y balance |
 | PAVIMENTO | Estructura por tipo de calle y revisión AASHTO 93. Los espesores están en azul |
 
-### 4.3 `EJEMPLO_cuadros_de_areas.xlsx` (lo deja el paso de memorias)
+### 4.3 `EJEMPLO_cuadros_de_areas.xlsx` (en `04_Cuadros_de_areas`)
 
 Los cuadros en el formato que se acostumbra entregar con el plano de lotificación.
 
@@ -165,7 +176,7 @@ Dónde aparece y qué hacer:
 Otros textos que verás:
 
 - **PEND. MINIMA** (rasantes): el tramo quedó en la pendiente mínima. Es aviso, no falla.
-- **CABE / NO CABE: REVISAR** (cuadro de cruceros): si la curva vertical cabe en el espacio disponible del cruce.
+- **CABE / NO CABE: REVISAR** (cuadro de cruceros): si la transición (meseta y curva vertical) cabe en el espacio disponible del cruce.
 
 ---
 
@@ -181,16 +192,22 @@ Para probar un valor:
 
 **Importante: el Excel no actualiza los planos ni las memorias en Word.** Sirve para probar. Cuando ya decidiste el valor:
 
-1. Escríbelo en tu archivo de parámetros (`.json`). Por ejemplo: `"dotacion": 250.0`. El nombre de cada parámetro está en la [Guía de uso](guia_de_uso.md#8-todos-los-parámetros).
-2. Vuelve a correr planos y memorias.
+1. Escríbelo en tu archivo de parámetros (`.toml`). Por ejemplo, en la sección `[ingenierias]`: `dotacion = 250.0`. Dónde va cada dato está en la [Guía de uso](guia_de_uso.md#8-todos-los-parámetros).
+2. Vuelve a correr desde planos:
 
-En `EJEMPLO_cuadros.xlsx`, la hoja PARAMETROS también tiene datos en azul (metas, cesión, lote tipo). Las metas se reflejan en el estatus del RESUMEN. Para que cambie la lotificación hay que capturar el valor en el archivo de parámetros y volver a correr la lotificación.
+```
+python fraccionar.py mi_predio.dxf MiProyecto.toml --desde planos
+```
+
+En `EJEMPLO_cuadros.xlsx`, la hoja PARAMETROS también tiene datos en azul (metas, cesión, lote tipo). Las metas se reflejan en el estatus del RESUMEN. Para que cambie la lotificación hay que capturar el valor en el archivo de parámetros y volver a correr todo.
 
 ---
 
 ## Supuestos que debes sustituir
 
 El programa trabaja con valores por omisión para poder entregar un anteproyecto completo. Antes de cualquier trámite, sustitúyelos con el dato real.
+
+El RESUMEN de tu corrida lista, en "Supuestos por confirmar", los que siguen por omisión en tu proyecto. Las tablas de abajo dicen dónde se captura cada uno. La columna "Parámetro" trae el nombre interno; los más usados tienen además un nombre llano en las secciones `[ingenierias]` y `[pavimento]` del archivo `.toml` (ver la [Guía de uso](guia_de_uso.md#81-las-secciones-del-archivo-toml)).
 
 ### Del organismo operador de agua (factibilidad y lineamientos técnicos)
 
@@ -228,6 +245,7 @@ El proyecto eléctrico debe firmarlo una unidad de verificación o perito autori
 | Despalme | 0.20 m | `despalme` |
 | Abundamiento y compactación | 1.25 y 0.90 | `abundamiento`, `compactacion` |
 | Coeficiente estructural del empedrado | 0.12 (AASHTO 93 no lo trae) | — |
+| Coeficiente del adoquín | El que da el número estructural de 1.82 de ICPI Tech Spec 4 para adoquín de 8 cm con su cama de arena; validar con el fabricante | — |
 | Coeficientes de base y subbase | 0.14 y 0.11 | — |
 | Factor de mejora de la geocelda | 1.3 (lo define el fabricante) | `geocelda_factor` |
 
@@ -252,15 +270,15 @@ La intensidad se lee de la curva intensidad-duración-periodo de retorno de la l
 
 ### De la norma estatal y municipal
 
-<!-- CONFIRMAR AL FUSIONAR: con normas/ por estado, indicar aquí qué valores toma el programa del JSON del estado (cesión, lote mínimo, secciones) y cuáles sigue habiendo que capturar a mano. -->
 | Dato | Valor supuesto | Parámetro |
 |---|---|---|
-| Porcentaje de cesión | 16 % | `cesion_pct` |
-| Frente y superficie mínimos de lote, COS, CUS, densidad | Según `zona` (tabla de Jalisco) | `zona`, `lote` |
+| Porcentaje de cesión | 16 % en Jalisco; en otro estado, el de su ley si no escribes `cesion_pct` | `cesion_pct` |
+| Frente y superficie mínimos de lote, densidad | Según la zona (Jalisco) o el tipo de fraccionamiento (otros estados) | `[normativa]`, `[lote]` |
+| Datos que la ley consultada no trae | Valor por omisión del programa; salen en las observaciones como "sin fuente verificada" | Según el dato |
 | Secciones de vialidad y ancho de banqueta | Arroyo 10.6 y 7.6 m, banqueta 1.2 m | `colectora`, `local` |
 | Franja junto a cauces | 10 m por lado | `franja_restriccion` |
 
-Verifica cada uno contra el plan parcial, el reglamento municipal y el archivo del estado en `normas/`. La franja junto a cauces la fija la delimitación de zona federal de CONAGUA.
+Verifica cada uno contra el plan parcial y el reglamento municipal. Qué trae y qué le falta a cada estado está en [Normativa por estado](normativa_por_estado.md). La franja junto a cauces la fija la delimitación de zona federal de CONAGUA.
 
 ### Lo que la herramienta no calcula
 
@@ -269,4 +287,4 @@ Verifica cada uno contra el plan parcial, el reglamento municipal y el archivo d
 - Diseño de la planta de tratamiento y del tanque.
 - Corto circuito, coordinación de protecciones, sistema de tierras y estudio fotométrico.
 - Muros de contención y estabilidad de taludes.
-- El tramo de liga de una segunda salida.
+- El tramo de liga de una segunda salida, cuando el programa descarta la liga.

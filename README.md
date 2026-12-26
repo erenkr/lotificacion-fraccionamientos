@@ -9,7 +9,7 @@ Está pensada para ingenieros civiles, arquitectos y urbanistas. No hace falta s
 **Sí hace**
 
 - Traza vialidades, manzanas, lotes, áreas de cesión, comercio e infraestructura, y prueba varias trazas para quedarse con la mejor.
-- Entrega 11 planos (lotificación, vialidades, rasantes, cesiones, drenaje sanitario, agua potable, media tensión, baja tensión, alumbrado, escurrimientos y pavimentos) en DXF, PDF y PNG.
+- Entrega 11 planos (lotificación, vialidades, rasantes, cesiones, drenaje sanitario, agua potable, media tensión, baja tensión, alumbrado, escurrimientos y pavimentos) en lámina estándar y escala normalizada, en DXF y PDF, y un PDF único con el juego completo.
 - Entrega 5 memorias de cálculo en Word y los cuadros de áreas y el libro de cálculo en Excel, con fórmulas.
 - Marca cada revisión como CUMPLE o REVISAR y lista las observaciones que encontró.
 
@@ -18,7 +18,7 @@ Está pensada para ingenieros civiles, arquitectos y urbanistas. No hace falta s
 - No sustituye al proyecto ejecutivo ni a los responsables que lo firman.
 - No dibuja perfiles de drenaje ni detalles constructivos.
 - No diseña colectores pluviales, planta de tratamiento, tanque, protecciones eléctricas ni sistema de tierras.
-- No liga sola una segunda salida a la red vial: la registra y la reporta.
+- No garantiza la liga de una segunda salida: la intenta y, si cuesta demasiados lotes, la descarta y lo explica.
 
 ## Aviso de alcance
 
@@ -34,12 +34,11 @@ Varios datos de cálculo son **valores por omisión** (dotación, habitantes por
 
 La lista completa, con el origen de cada dato, está en [Cómo leer los resultados](docs/como_leer_los_resultados.md#supuestos-que-debes-sustituir).
 
-<!-- CONFIRMAR AL FUSIONAR: normativa por estado. Hoy el código trae fijos los criterios de Jalisco (tabla ZONAS de motor.py). Cuando entre la carpeta normas/ con un JSON por estado y los parámetros "estado" y "tipo_fraccionamiento", ajustar el párrafo siguiente con la lista real de estados. -->
-Los criterios de zona (frente y superficie mínimos de lote) que trae el programa son los de Jalisco. La normativa por estado (Jalisco, Nayarit, Querétaro, Chihuahua y otros) vive en la carpeta `normas/`, un archivo por estado.
+Trae criterios de ocho estados: Jalisco, Aguascalientes, Chihuahua, Guanajuato, Michoacán, Nayarit, Nuevo León y Querétaro. Cada dato de ley está en la carpeta `normas/` con su artículo y la liga del texto consultado. Los datos que la fuente no trae quedan con el valor por omisión del programa, y el programa lo avisa. Lee [Normativa por estado](docs/normativa_por_estado.md) antes de trabajar fuera de Jalisco.
 
 ## Qué entrega
 
-Resultado sobre el predio de muestra incluido (`ejemplos/predio_ejemplo.dxf`, un terreno inventado de 9.4 hectáreas): 393 lotes H4-U y 16 % de cesión.
+Resultado sobre el predio de muestra incluido (`ejemplos/predio_ejemplo.dxf`, un terreno inventado de 9.4 hectáreas): 393 lotes H4-U y 16.00 % de cesión.
 
 **Lotificación**
 
@@ -59,7 +58,7 @@ Resultado sobre el predio de muestra incluido (`ejemplos/predio_ejemplo.dxf`, un
 
 ## Inicio rápido con el ejemplo
 
-Necesitas Python 3.10 o posterior. Si nunca lo has instalado, sigue primero la [Guía de uso](docs/guia_de_uso.md#1-instalar), que lo explica desde cero para Windows.
+Necesitas Python 3.11 o posterior. Si nunca lo has instalado, sigue primero la [Guía de uso](docs/guia_de_uso.md#1-instalar), que lo explica desde cero para Windows.
 
 1. Descarga el proyecto y descomprímelo.
 2. Abre una terminal dentro de la carpeta del proyecto.
@@ -71,42 +70,50 @@ pip install -r requirements.txt
 
 4. Corre el ejemplo:
 
-<!-- CONFIRMAR AL FUSIONAR: comando único fraccionar.py. Confirmar el nombre del archivo de parámetros del ejemplo y la forma exacta de llamarlo. Si no entra, borrar este bloque y dejar solo los tres comandos de abajo. -->
 ```
-python fraccionar.py ejemplos/parametros_ejemplo.json
+python fraccionar.py ejemplos/predio_ejemplo.dxf ejemplos/parametros.toml --zip
 ```
 
-Tarda de 5 a 7 minutos. Al terminar, abre la carpeta de salida: los planos están en `01_Planos_PDF`, las memorias en `03_Memorias_de_calculo` y los cuadros en `04_Cuadros_de_areas`. Empieza por el archivo RESUMEN.
+En macOS y Linux escribe `python3` en lugar de `python`.
 
-Para tu propio predio:
+La lotificación es lo que más tarda: de 3.5 a 9 minutos con el ejemplo, según la computadora. El programa muestra el avance y el tiempo que falta.
 
-<!-- CONFIRMAR AL FUSIONAR: opciones --revisar y --nuevo de fraccionar.py (nombres y forma de uso). -->
+5. Abre `salida/EJEMPLO/RESUMEN.html`. Debe decir 393 lotes y cesión de 16.00 %. Ahí mismo están los puntos por revisar y los supuestos por confirmar.
+
+## Con tu propio predio
+
+Son tres comandos:
+
+```
+python fraccionar.py --nuevo mi_predio.dxf
+```
+
+El asistente te hace 11 preguntas (nombre, estado, zona o tipo de fraccionamiento, lote, calles, comercio, nombres de calles, pavimento) y escribe el archivo de parámetros.
+
 ```
 python fraccionar.py --revisar mi_predio.dxf
-python fraccionar.py --nuevo
 ```
 
-El primero revisa tu DXF antes de trabajar. El segundo te hace las preguntas y arma el archivo de parámetros.
-
-### Uso avanzado: los tres pasos por separado
-
-Los tres programas originales siguen funcionando. Sirven para repetir solo una parte (por ejemplo, volver a sacar planos con otro pavimento sin lotificar de nuevo).
+Revisa tu dibujo en segundos y te dice qué encontró y qué falta, antes de calcular.
 
 ```
-python motor.py ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_lotificacion.json --out salida/lot
+python fraccionar.py mi_predio.dxf MiProyecto.toml --zip
 ```
 
-```
-python planos.py salida/lot/EJEMPLO_estado.pkl --out salida/planos --dxf ejemplos/predio_ejemplo.dxf --params ejemplos/parametros_planos.json
-```
+Calcula todo y deja el paquete de entrega:
 
-```
-python memorias.py salida/lot/EJEMPLO_estado.pkl --out salida/memorias --params ejemplos/parametros_planos.json
-```
+| Carpeta o archivo | Contenido |
+|---|---|
+| `RESUMEN.html` y `RESUMEN.txt` | Números clave, puntos por revisar, observaciones y supuestos. Empieza por aquí |
+| `01_Planos_PDF` | Los 11 planos en PDF y el juego completo en un solo PDF, con índice |
+| `02_Planos_DXF` | Los planos para AutoCAD |
+| `03_Memorias_de_calculo` | 5 memorias en Word y el libro de cálculo en Excel |
+| `04_Cuadros_de_areas` | Cuadros de áreas en Excel |
+| `05_Programas` | Copia de los programas y de los parámetros usados |
 
-El primer paso (lotificación) tarda de 3 a 5 minutos con el ejemplo. El segundo (planos), cerca de minuto y medio. El tercero (memorias), unos segundos.
+El archivo de parámetros es un `.toml`: texto con una explicación arriba de cada dato. Se edita con el Bloc de notas. Con Python 3.10 no se puede leer; en ese caso sirven los archivos `.json` anteriores (ver la [Guía de uso](docs/guia_de_uso.md#6-correr-el-programa-con-tu-predio)).
 
-El primer paso deja un archivo `_estado.pkl` que usan los otros dos. **Abre solo los que generaste tú, nunca uno que te manden**: un archivo de ese tipo hecho por otra persona puede ejecutar instrucciones en tu equipo.
+Los tres programas originales (`motor.py`, `planos.py` y `memorias.py`) siguen funcionando por separado, como uso avanzado.
 
 ## Guías
 
@@ -116,6 +123,7 @@ El primer paso deja un archivo `_estado.pkl` que usan los otros dos. **Abre solo
 | [Cómo leer los resultados](docs/como_leer_los_resultados.md) | Qué es cada plano, memoria y hoja de Excel; qué significan CUMPLE y REVISAR; qué supuestos debes sustituir |
 | [Problemas frecuentes](docs/problemas_frecuentes.md) | Qué hacer cuando algo falla y qué mandar al pedir ayuda |
 | [Reglas de diseño](docs/reglas_de_diseno.md) | Qué reglas aplica el programa, cuáles vienen de norma y cuáles son criterio ajustable |
+| [Normativa por estado](docs/normativa_por_estado.md) | Qué estados hay, cómo elegirlos y qué datos de cada ley faltan |
 
 También hay una plantilla para AutoCAD con las capas ya creadas: [`ejemplos/plantilla_predio.dxf`](ejemplos/plantilla_predio.dxf).
 
@@ -123,12 +131,15 @@ También hay una plantilla para AutoCAD con las capas ya creadas: [`ejemplos/pla
 
 | Archivo | Contenido |
 |---|---|
+| `fraccionar.py` | El comando único: asistente, revisión del DXF, flujo completo y paquete de entrega |
+| `entradas.py` | Lectura y validación de los parámetros y del DXF; mensajes de error |
+| `normas.py` y `normas/` | Normativa por estado, un archivo por estado |
 | `motor.py` | Lotificación |
 | `trazo_organico.py` | Lectura del DXF y funciones de trazo que usa `motor.py` |
 | `planos.py` | Planos de urbanización y libro de cálculo en Excel |
 | `memorias.py` | Memorias en Word y cuadros de áreas en Excel |
 | `revisar_laminas.py` | Comprueba que en los planos ningún cuadro, nota o pie se encime |
-| `ejemplos/` | Predio de muestra, sus parámetros y la plantilla de capas |
+| `ejemplos/` | Predio de muestra, plantilla de parámetros (`parametros.toml`) y plantilla de capas para AutoCAD |
 | `docs/` | Guías e imágenes |
 
 ## Pruebas

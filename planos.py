@@ -1551,7 +1551,11 @@ DEF_RE = dict(  # parametros electricos propios (editables desde --params); en e
     coinc_fuente="Sin fuente verificada: capturar la tabla de la factibilidad o de las bases de diseno de CFE",
     fp=0.90, x_bt=0.14, v_bt=240.0, max_acom_reg=4, long_acom_max=15.0,
     v_al=240.0, dv_al_max=3.0, cables_al=[["Al XLP 6 AWG", 2.16, 50.0], ["Al XLP 4 AWG", 1.36, 65.0], ["Al XLP 2 AWG", 0.85, 90.0]],
-    kv_mt=23.0, r_mt=0.69, x_mt=0.17)
+    kv_mt=23.0, r_mt=0.69, x_mt=0.17,
+    # comercio: "monofasico" (misma serie que la vivienda) o "trifasico" (serie propia); se declara en plano y memoria
+    com_sistema="monofasico", kvas_trafo_3f=[30.0, 45.0, 75.0, 112.5, 150.0, 225.0, 300.0],
+    com_kva_bt=10.0,  # supuesto: el comercio con demanda hasta este valor se alimenta en baja tension del transformador vecino; 0 = siempre transformador propio
+    viv_min_trafo=10)  # supuesto: una calle con menos viviendas que estas no lleva transformador propio; se cuelga del vecino si cumple caida y cargabilidad
 
 
 def _qre(Q):
@@ -1594,19 +1598,63 @@ def _punta(g, p):
     return a if math.dist(a, p) <= math.dist(b, p) else b
 
 
+def _sale(g, p):
+    """Extremo de la linea g mas cercano a p y direccion (unitaria) con que la linea sale por ese extremo."""
+    c = list(g.coords)
+    a, o = (c[0], c[1]) if math.dist(c[0], p) <= math.dist(c[-1], p) else (c[-1], c[-2])
+    d = math.dist(a, o) or 1.0
+    return a, ((a[0] - o[0]) / d, (a[1] - o[1]) / d)
+
+
+def _alarga(g, p, d):
+    """La linea g prolongada en recta una distancia d por el extremo mas cercano a p."""
+    a, u = _sale(g, p)
+    c = list(g.coords)
+    q = (a[0] + d * u[0], a[1] + d * u[1])
+    return LineString([q] + c) if a == c[0] else LineString(c + [q])
+
+
 def _une(g1, g2, pn, UL):
-    """Liga entre los extremos de dos tramos que llegan al mismo crucero; si la recta tocara un lote se pasa por el centro del crucero."""
-    a, b = _punta(g1, pn), _punta(g2, pn)
+    """Liga entre los extremos de dos tramos que llegan al mismo crucero, sin diagonales: cada tramo se prolonga en su direccion hasta
+    encontrarse (escuadra); si son paralelos, el cruce se hace perpendicular a la calle. Si tocara un lote se pasa por el centro del crucero."""
+    (a, u), (b, w) = _sale(g1, pn), _sale(g2, pn)
     if math.dist(a, b) < 0.3:
         return None
-    ln = LineString([a, b])
-    return LineString([a, pn, b]) if ln.intersects(UL) else ln
+    den = u[0] * w[1] - u[1] * w[0]
+    d0 = math.dist(a, b)
+    xs = []
+    if abs(den) > 0.25:
+        t = ((b[0] - a[0]) * w[1] - (b[1] - a[1]) * w[0]) / den
+        xs.append((a[0] + t * u[0], a[1] + t * u[1]))
+    t = (a[0] - b[0]) * w[0] + (a[1] - b[1]) * w[1]  # pie de la perpendicular desde a sobre la recta del otro tramo
+    xs.append((b[0] + t * w[0], b[1] + t * w[1]))
+    ops = []
+    for x in xs:
+        if math.dist(x, a) + math.dist(x, b) <= 1.6 * d0 + 1.0:
+            ops.append(LineString([a] + ([x] if min(math.dist(x, a), math.dist(x, b)) > 0.05 else []) + [b]))
+    ops += [LineString([a, pn, b]), LineString([a, b])]
+    return next((o for o in ops if not o.intersects(UL)), ops[0])
+
+
+def _a_banqueta(BQ, AR, q):
+    """El punto q si ya esta fuera del arroyo de la calle; si no, el punto mas cercano de la banqueta."""
+    p = Point(q)
+    if BQ.is_empty or not AR.contains(p):
+        return (p.x, p.y)
+    r = nearest_points(BQ, p)[0]
+    return (r.x, r.y)
+
+
+def _lado(g, d):
+    """Paralela al eje para la red electrica: antes se quitan los quiebres de centimetros del eje, que al desplazarlo dan picos fuera de la calle."""
+    return lado(g.simplify(0.3), d)
 
 
 def calc_re(E, Q, nodos, segs, ady):
     """Todo corre por vialidad. Los lotes se agrupan por calle y cadenamiento; cada grupo tiene su transformador en la banqueta
     de esa misma calle (en el lindero entre dos lotes) y sus circuitos de baja tension salen por los dos paramentos.
-    La demanda lleva factor de coincidencia por numero de viviendas y la capacidad del transformador es la menor que cumple."""
+    La demanda lleva factor de coincidencia por numero de viviendas y la capacidad del transformador es la menor que cumple.
+    Una calle con muy pocas viviendas y el comercio chico no llevan transformador propio: se cuelgan en baja tension del vecino."""
     Q = _qre(Q)
     V, LT = E["vias"], E["lotes"]
     tot = sum(s["viv"] for s in segs)
@@ -1615,6 +1663,7 @@ def calc_re(E, Q, nodos, segs, ady):
     lim = kmax * Q["carga_trafo"]
     cap = max([n for n in range(1, 400) if n * Q["kva_viv"] * _fc(Q, n) <= lim + 1e-9] or [1])  # viviendas por transformador
     fr = E["P"]["lote"]["frente"]
+    calle_de = lambda iv: V[iv].get("calle", V[iv]["id"])
     info = []
     for i, l in enumerate(LT):
         iv = segs[l["seg"]]["via"]
@@ -1623,7 +1672,9 @@ def calc_re(E, Q, nodos, segs, ady):
         s_ = g.project(c)
         a, b = g.interpolate(max(s_ - 0.5, 0)), g.interpolate(min(s_ + 0.5, g.length))
         sd = 1 if (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0 else -1
-        info.append(dict(i=i, iv=iv, s=s_, sd=sd, calle=V[iv].get("calle", V[iv]["id"]), cad=cad_de(V[iv], s_)))
+        fs = [g.project(Point(q)) for q in l["geom"].exterior.coords if g.distance(Point(q)) < V[iv]["R"] / 2 + 1.0]  # frente real del lote sobre el eje
+        f0, f1 = (min(fs), max(fs)) if fs and max(fs) - min(fs) > 2.0 else (s_ - fr / 2, s_ + fr / 2)
+        info.append(dict(i=i, iv=iv, s=s_, sd=sd, calle=calle_de(iv), cad=cad_de(V[iv], s_), f0=f0, f1=f1))
     por, vec = {}, {}
     for d in info:
         por.setdefault(d["calle"], []).append(d)
@@ -1656,162 +1707,464 @@ def calc_re(E, Q, nodos, segs, ady):
 
     linds = {}  # (via, lado) -> posiciones de todos los linderos de ese paramento
     for key, ls in vec.items():
-        arr = [ls[0]["s"] - fr / 2, ls[-1]["s"] + fr / 2]
+        arr = [x for d in ls for x in (d["f0"], d["f1"])]
         for a_, b_ in zip(ls, ls[1:]):
             s = lind(a_, b_)
-            arr += [s] if s is not None else [a_["s"] + fr / 2, b_["s"] - fr / 2]
+            arr += [s] if s is not None else []
         linds[key] = sorted(arr)
     verde = unary_union(E["acd"] + E["islas"]) if (E["acd"] or E["islas"]) else Polygon()
     tr, bt, reg, de, acom = [], [], [], {}, []
     ULi = unary_union([l["geom"] for l in LT] + E["cb"] + E["cc"]).buffer(-0.4)
     ULl = unary_union([l["geom"] for l in LT]).buffer(-0.4)
+    ULc = unary_union([l["geom"] for l in LT] + E["cb"] + E["cc"]).buffer(-0.05)  # propiedad privada, al pano
+    AR = E["arroyo"].buffer(-0.05)  # arroyo de las calles: ahi no va ningun registro, poste ni transformador
+    BQ = E["vial"].difference(E["arroyo"])
+    BQm = BQ.buffer(-0.55) if not BQ.buffer(-0.55).is_empty else BQ  # media banqueta
+    BQ = BQ.buffer(-0.3) if not BQ.buffer(-0.3).is_empty else BQ  # franja de banqueta
     vbt = Q["v_bt"]
+    capc = lambda c: c[2] if len(c) > 2 else 1e9
+    off_bt = lambda i: V[segs[i]["via"]]["R"] / 2 - 0.8
+    off_al = lambda i: V[segs[i]["via"]]["arroyo"] / 2 + 0.4
+
+    def ancla(t):
+        """Punto de la red de calles frente al transformador (tramo mas cercano y posicion sobre el)."""
+        p = Point(t["xy"])
+        i = min(range(len(segs)), key=lambda i: segs[i]["geom"].distance(p))
+        t["seg"], t["ss"] = i, segs[i]["geom"].project(p)
+
+    _rt = {}
+
+    def ruta(j):
+        """Camino mas corto por la red de calles desde el transformador j."""
+        if j not in _rt:
+            s = segs[tr[j]["seg"]]
+            _rt[j] = _dij(segs, ady, {s["a"]: tr[j]["ss"], s["b"]: s["long"] - tr[j]["ss"]})
+        return _rt[j]
+
+    def camino(j, off, e=None, dest=None):
+        """Lineas por la banqueta, del transformador j al crucero e o al punto dest = (tramo, posicion, xy). Los quiebres van en escuadra.
+        Devuelve (lineas, ultima linea sobre calle)."""
+        t, (dist, padre) = tr[j], ruta(j)
+        s = segs[t["seg"]]
+        piezas = []
+        if dest is not None and dest[0] == t["seg"]:
+            lo, hi = sorted((t["ss"], dest[1]))
+            if hi - lo > 0.5:
+                piezas.append((substring(s["geom"], lo, hi), t["seg"], None))
+        else:
+            if dest is not None:
+                sg = segs[dest[0]]
+                e = sg["a"] if dist.get(sg["a"], 1e18) + dest[1] <= dist.get(sg["b"], 1e18) + sg["long"] - dest[1] else sg["b"]
+            k, pz = e, []
+            while padre.get(k):
+                u, i = padre[k]
+                pz.append((i, k)); k = u
+            g0 = substring(s["geom"], 0.0, t["ss"]) if k == s["a"] else substring(s["geom"], t["ss"], s["long"])
+            if g0.length > 0.5:
+                piezas.append((g0, t["seg"], nodos[k]["xy"]))
+            piezas += [(segs[i]["geom"], i, nodos[kk]["xy"]) for i, kk in reversed(pz)]
+            if dest is not None:
+                gl = substring(sg["geom"], 0.0, dest[1]) if e == sg["a"] else substring(sg["geom"], dest[1], sg["long"])
+                if gl.length > 0.5:
+                    piezas.append((gl, dest[0], None))
+        geo, ant, pn = [], None, None
+        for g_, i, sig in piezas:
+            # se sigue por la banqueta del lado donde ya viene la linea (o donde esta el transformador): menos cruces de arroyo
+            gi = min((_lado(g_, off(i)), _lado(g_, -off(i))), key=lambda o: o.distance(Point(t["xy"])) if ant is None else math.dist(_punta(ant, pn), _punta(o, pn)))
+            if ant is None:
+                q = nearest_points(gi, Point(t["xy"]))[0]
+                if math.dist((q.x, q.y), t["xy"]) > 0.3:
+                    geo.append(LineString([t["xy"], (q.x, q.y)]))
+            else:
+                u_ = _une(ant, gi, pn, ULi)
+                if u_ is not None:
+                    geo.append(u_)
+            geo.append(gi); ant, pn = gi, sig
+        if dest is not None:
+            if ant is None:
+                geo.append(LineString([t["xy"], dest[2]]))
+            else:
+                q = nearest_points(ant, Point(dest[2]))[0]
+                if math.dist((q.x, q.y), dest[2]) > 0.3:
+                    geo.append(LineString([(q.x, q.y), dest[2]]))
+        return geo, ant
+
+    def registros(dd, ln, gg):
+        """Registros en el lindero entre dos lotes: uno por cada grupo de hasta max_acom_reg acometidas, siempre en banqueta."""
+        corr = [[dd[0]]]  # corridas de lotes contiguos: un hueco (area verde, crucero) abre otra corrida
+        for a_, b_ in zip(dd, dd[1:]):
+            if b_["s"] - a_["s"] > 1.6 * fr and lind(a_, b_) is None:
+                corr.append([])
+            corr[-1].append(b_)
+        grupos = []
+        for co in corr:
+            nch = max(1, math.ceil(len(co) / max(1, int(Q["max_acom_reg"]))))
+            grupos += [co[round(c_ * len(co) / nch):round((c_ + 1) * len(co) / nch)] for c_ in range(nch)]
+        for ch in grupos:
+            if not ch:
+                continue
+            sr = lind(ch[len(ch) // 2 - 1], ch[len(ch) // 2]) if len(ch) > 1 else lind_de(ch[0])
+            if sr is None:
+                sr = (ch[len(ch) // 2 - 1]["s"] + ch[len(ch) // 2]["s"]) / 2
+            q = ln.interpolate(ln.project(gg.interpolate(min(max(sr, 0.0), gg.length))))
+            qb = _a_banqueta(BQ, AR, (q.x, q.y))
+            if math.dist(qb, (q.x, q.y)) > 0.3:  # el circuito pasa por el arroyo (retorno, crucero): el registro se saca a la banqueta
+                if LineString([(q.x, q.y), qb]).intersects(ULi):
+                    qb = (q.x, q.y)
+                else:
+                    bt.append(dict(tr=len(tr) - 1, geom=LineString([(q.x, q.y), qb]), lotes=0, liga=True))
+            reg.append(qb)
+            for d in ch:
+                acom.append(dict(lote=d["i"], reg=len(reg) - 1))
+
+    def linea_bt(gg, vv, s0, s1, sd):
+        for off in (0.8, 1.1, 1.5, 2.2, 3.0):  # siempre dentro de la banqueta o el arroyo: nunca sobre un lote
+            ln = _lado(substring(gg, s0, s1), sd * (vv["R"] / 2 - off))
+            if not ln.intersects(ULc):
+                break
+        return ln
+
+    def sitio(med):
+        """Banqueta, en el lindero real entre el lote y su vecino."""
+        v = V[med["iv"]]
+        g = v["geom"]
+        st = min(max(lind_de(med), 1.0), g.length - 1.0)
+        return st, _lado(g, med["sd"] * (v["R"] / 2 - 0.8)).interpolate(st / g.length, normalized=True)
+
+    def grupo(calle, grp):
+        """Un transformador para el grupo de lotes (misma calle, cadenamientos consecutivos) y sus circuitos de baja tension."""
+        centro = sorted(grp, key=lambda d: abs(grp.index(d) - len(grp) // 2))
+        # el transformador va en el lindero del lote central; si ese punto cae en el arroyo (retorno, crucero) se toma el lote siguiente
+        med = next((d for d in centro if not AR.contains(sitio(d)[1]) and not ULi.contains(sitio(d)[1])), centro[0])
+        st, pt_ = sitio(med)
+        v = V[med["iv"]]
+        g = v["geom"]
+        jt = len(tr)
+        cadt = cad_de(v, st)
+        tr.append(dict(xy=(pt_.x, pt_.y), viv=float(len(grp)), verde=(not verde.is_empty and verde.distance(pt_) < 3.0), nodo=cerca(nodos, (pt_.x, pt_.y)), calle=calle, cad=cadt))
+        ancla(tr[-1])
+        for d in grp:
+            de[d["i"]] = jt
+        # cruce de calle frente al transformador (perpendicular al eje) para alimentar el paramento opuesto
+        po = _lado(g, -med["sd"] * (v["R"] / 2 - 0.8)).interpolate(st / g.length, normalized=True)
+        sub = {}
+        for d in grp:
+            sub.setdefault((d["iv"], d["sd"]), []).append(d)
+        if any(k == (med["iv"], -med["sd"]) for k in sub):
+            bt.append(dict(tr=jt, geom=LineString([(pt_.x, pt_.y), (po.x, po.y)]), lotes=0, liga=True))
+        for (iv, sd), dd in sub.items():
+            vv, gg = V[iv], V[iv]["geom"]
+            dd.sort(key=lambda x: x["s"])
+            s0, s1 = max(dd[0]["s"] - fr / 2, 0.0), min(dd[-1]["s"] + fr / 2, gg.length)
+            if iv == med["iv"]:
+                s0, s1 = min(s0, st), max(s1, st)  # el circuito llega hasta el transformador o su cruce
+            if s1 - s0 < 2:
+                s0, s1 = max(s0 - 1.0, 0.0), min(s1 + 1.0, gg.length)
+            ln = linea_bt(gg, vv, s0, s1, sd)
+            registros(dd, ln, gg)
+            # dos ramales desde el transformador: uno hacia cada lado; rige el mas largo, con carga repartida
+            cads = [x["cad"] for x in dd]
+            n_ad, n_at = sum(1 for c_ in cads if c_ >= cadt), sum(1 for c_ in cads if c_ < cadt)
+            L_ad, L_at = max([c_ - cadt for c_ in cads if c_ >= cadt] or [0]), max([cadt - c_ for c_ in cads if c_ < cadt] or [0])
+            cruce = (vv["R"] - 1.6) if sd != med["sd"] else 0.0
+            peor = max(((n_ad, L_ad), (n_at, L_at)), key=lambda t: t[0] * t[1])
+            # la corriente de cada tramo lleva el factor de coincidencia de las viviendas que alimenta
+            amp = peor[0] * Q["kva_viv"] * _fc(Q, peor[0]) * 1000 / vbt
+            amp_tot = (n_ad + n_at) * Q["kva_viv"] * _fc(Q, n_ad + n_at) * 1000 / vbt
+            # el cruce de calle lleva la corriente de los dos ramales: se pondera en la longitud equivalente
+            leq = cruce * (amp_tot / amp if amp > 0 else 1.0) + peor[1] / 2 + fr / 2
+            nmax = (n_ad + n_at) if cruce > 0 else peor[0]
+            imax = amp_tot if cruce > 0 else amp
+            dvc = lambda c: 100 * 2 * amp * _zef(Q, c[1]) * leq / 1000 / vbt  # caida con R cos(fi) + X sen(fi)
+            cal = next((c for c in Q["cables_bt"] if dvc(c) <= Q["dv_max"] and imax <= capc(c)), Q["cables_bt"][-1])
+            bt.append(dict(tr=jt, geom=ln, lotes=len(dd), nram=peor[0], nmax=nmax, leq=leq, amp=amp, imax=imax, cap=capc(cal), cable=cal[0], r=cal[1], z=_zef(Q, cal[1]), calle=calle, dv=dvc(cal)))
+
+    def cuelga(j, calle, ds, probar):
+        """Calle con muy pocas viviendas: se alimenta en baja tension desde el transformador j por la banqueta. Devuelve False si no cumple."""
+        dist = ruta(j)[0]
+        n = len(ds)
+        amp_tot = n * Q["kva_viv"] * _fc(Q, n) * 1000 / vbt
+        sub, plan = {}, []
+        for d in ds:
+            sub.setdefault((d["iv"], d["sd"]), []).append(d)
+        for (iv, sd), dd in sub.items():
+            vv, gg = V[iv], V[iv]["geom"]
+            dd.sort(key=lambda x: x["s"])
+            e = min({k for s in segs if s["via"] == iv for k in (s["a"], s["b"])}, key=lambda k: dist.get(k, 1e18))
+            if dist.get(e, 1e18) > 1e17:
+                return False
+            se = gg.project(Point(nodos[e]["xy"]))
+            s0, s1 = max(min(se, dd[0]["s"] - fr / 2), 0.0), min(max(se, dd[-1]["s"] + fr / 2), gg.length)
+            amp = amp_tot  # del lado seguro: todo el circuito se revisa con la corriente de la calle completa
+            # alimentador completo desde el transformador mas la mitad del paramento (carga repartida)
+            leq = dist[e] + max(abs(x["s"] - se) for x in dd) / 2 + fr / 2
+            dvc = lambda c: 100 * 2 * amp * _zef(Q, c[1]) * leq / 1000 / vbt
+            cal = next((c for c in Q["cables_bt"] if dvc(c) <= Q["dv_max"] and amp_tot <= capc(c)), None)
+            if cal is None:
+                return False
+            plan.append((e, iv, sd, dd, s0, s1, dict(tr=j, lotes=len(dd), nram=n, nmax=n, leq=leq, amp=amp, imax=amp_tot, cap=capc(cal), cable=cal[0], r=cal[1], z=_zef(Q, cal[1]), calle=calle, dv=dvc(cal), colgado=True)))
+        if probar:
+            return True
+        hechos = {}
+        for e, iv, sd, dd, s0, s1, c_ in plan:
+            if e not in hechos:
+                geo, ult = camino(j, off_bt, e=e)
+                hechos[e] = ult
+                bt.extend(dict(tr=j, geom=g_, lotes=0, liga=True) for g_ in geo)
+            ln = linea_bt(V[iv]["geom"], V[iv], s0, s1, sd)
+            u_ = _une(hechos[e], ln, nodos[e]["xy"], ULi) if hechos[e] is not None else LineString([tr[j]["xy"], _punta(ln, tr[j]["xy"])])
+            if u_ is not None:
+                bt.append(dict(tr=j, geom=u_, lotes=0, liga=True))
+            n_bt = len(bt)
+            registros(dd, ln, V[iv]["geom"])
+            for b_ in bt[n_bt:]:  # las derivaciones a registro recien creadas son de este transformador
+                b_["tr"] = j
+            bt.append(dict(c_, geom=ln))
+        for d in ds:
+            de[d["i"]] = j
+        tr[j]["viv"] += float(n)
+        tr[j]["colgadas"] = tr[j].get("colgadas", 0) + n
+        return True
+
+    nmin = max(1, int(Q["viv_min_trafo"]))
+    chicas = {c_: ds for c_, ds in por.items() if len(ds) < nmin}
+    if len(chicas) == len(por):
+        chicas = {}
+    sueltos = {}  # los lotes de una calle chica se reparten por tramo de calle: cada tramo se cuelga de su transformador mas cercano
+    for c_, ds in chicas.items():
+        for d in ds:
+            sueltos.setdefault((c_, d["iv"]), []).append(d)
     for calle, ds in por.items():
+        if calle in chicas:
+            continue
         ds.sort(key=lambda d: d["cad"])
         m = max(1, math.ceil(len(ds) / cap))
         for j in range(m):
             grp = ds[round(j * len(ds) / m):round((j + 1) * len(ds) / m)]
-            if not grp:
-                continue
-            med = grp[len(grp) // 2]
-            v = V[med["iv"]]
-            g = v["geom"]
-            # el transformador va en la banqueta, en el lindero real entre el lote central y su vecino
-            st = min(max(lind_de(med), 1.0), g.length - 1.0)
-            pt_ = lado(g, med["sd"] * (v["R"] / 2 - 0.8)).interpolate(st / g.length, normalized=True)
-            jt = len(tr)
-            cadt = cad_de(v, st)
-            tr.append(dict(xy=(pt_.x, pt_.y), viv=float(len(grp)), verde=(not verde.is_empty and verde.distance(pt_) < 3.0), nodo=cerca(nodos, (pt_.x, pt_.y)), calle=calle, cad=cadt))
-            for d in grp:
-                de[d["i"]] = jt
-            # cruce de calle frente al transformador (en vialidad) para alimentar el paramento opuesto
-            po = lado(g, -med["sd"] * (v["R"] / 2 - 0.8)).interpolate(st / g.length, normalized=True)
-            bt.append(dict(tr=jt, geom=LineString([(pt_.x, pt_.y), (po.x, po.y)]), lotes=0, liga=True))
-            sub = {}
-            for d in grp:
-                sub.setdefault((d["iv"], d["sd"]), []).append(d)
-            for (iv, sd), dd in sub.items():
-                vv, gg = V[iv], V[iv]["geom"]
-                dd.sort(key=lambda x: x["s"])
-                s0, s1 = max(dd[0]["s"] - fr / 2, 0.0), min(dd[-1]["s"] + fr / 2, gg.length)
-                if iv == med["iv"]:
-                    s0, s1 = min(s0, st), max(s1, st)  # el circuito llega hasta el transformador o su cruce
-                if s1 - s0 < 2:
-                    continue
-                for off in (0.8, 1.5, 2.2, 3.0):  # siempre dentro de la banqueta o el arroyo: nunca sobre un lote
-                    ln = lado(substring(gg, s0, s1), sd * (vv["R"] / 2 - off))
-                    if not ln.intersects(ULi):
-                        break
-                # registros en el lindero entre dos lotes: uno por cada grupo de hasta max_acom_reg acometidas
-                corr = [[dd[0]]]  # corridas de lotes contiguos: un hueco (area verde, crucero) abre otra corrida
-                for a_, b_ in zip(dd, dd[1:]):
-                    if b_["s"] - a_["s"] > 1.6 * fr and lind(a_, b_) is None:
-                        corr.append([])
-                    corr[-1].append(b_)
-                grupos = []
-                for co in corr:
-                    nch = max(1, math.ceil(len(co) / max(1, int(Q["max_acom_reg"]))))
-                    grupos += [co[round(c_ * len(co) / nch):round((c_ + 1) * len(co) / nch)] for c_ in range(nch)]
-                for ch in grupos:
-                    if not ch:
-                        continue
-                    sr = lind(ch[len(ch) // 2 - 1], ch[len(ch) // 2]) if len(ch) > 1 else lind_de(ch[0])
-                    if sr is None:
-                        sr = (ch[len(ch) // 2 - 1]["s"] + ch[len(ch) // 2]["s"]) / 2
-                    q = ln.interpolate(ln.project(gg.interpolate(min(max(sr, 0.0), gg.length))))
-                    reg.append((q.x, q.y))
-                    for d in ch:
-                        acom.append(dict(lote=d["i"], reg=len(reg) - 1))
-                # dos ramales desde el transformador: uno hacia cada lado; rige el mas largo, con carga repartida
-                cads = [x["cad"] for x in dd]
-                n_ad, n_at = sum(1 for c_ in cads if c_ >= cadt), sum(1 for c_ in cads if c_ < cadt)
-                L_ad, L_at = max([c_ - cadt for c_ in cads if c_ >= cadt] or [0]), max([cadt - c_ for c_ in cads if c_ < cadt] or [0])
-                cruce = (vv["R"] - 1.6) if sd != med["sd"] else 0.0
-                peor = max(((n_ad, L_ad), (n_at, L_at)), key=lambda t: t[0] * t[1])
-                # la corriente de cada tramo lleva el factor de coincidencia de las viviendas que alimenta
-                amp = peor[0] * Q["kva_viv"] * _fc(Q, peor[0]) * 1000 / vbt
-                amp_tot = (n_ad + n_at) * Q["kva_viv"] * _fc(Q, n_ad + n_at) * 1000 / vbt
-                # el cruce de calle lleva la corriente de los dos ramales: se pondera en la longitud equivalente
-                leq = cruce * (amp_tot / amp if amp > 0 else 1.0) + peor[1] / 2 + fr / 2
-                nmax = (n_ad + n_at) if cruce > 0 else peor[0]
-                imax = amp_tot if cruce > 0 else amp
-                capc = lambda c: c[2] if len(c) > 2 else 1e9
-                dvc = lambda c: 100 * 2 * amp * _zef(Q, c[1]) * leq / 1000 / vbt  # caida con R cos(fi) + X sen(fi)
-                cal = next((c for c in Q["cables_bt"] if dvc(c) <= Q["dv_max"] and imax <= capc(c)), Q["cables_bt"][-1])
-                bt.append(dict(tr=jt, geom=ln, lotes=len(dd), nram=peor[0], nmax=nmax, leq=leq, amp=amp, imax=imax, cap=capc(cal), cable=cal[0], r=cal[1], z=_zef(Q, cal[1]), calle=calle, dv=dvc(cal)))
+            if grp:
+                grupo(calle, grp)
+    sin_vecino = 0
+    for (calle, _), ds in sueltos.items():  # se cuelga del transformador mas cercano por la calle que conserve cargabilidad y caida de tension
+        ds.sort(key=lambda d: d["cad"])
+        nod = {k for d in ds for s in segs if s["via"] == d["iv"] for k in (s["a"], s["b"])}
+        ops = sorted((min(ruta(j)[0].get(k, 1e18) for k in nod), j) for j in range(len(tr)))
+        j = next((j for dj, j in ops if dj < 1e17 and (tr[j]["viv"] + len(ds)) * Q["kva_viv"] * _fc(Q, tr[j]["viv"] + len(ds)) <= lim + 1e-9 and cuelga(j, calle, ds, True)), None)
+        if j is None:
+            sin_vecino += 1
+            grupo(calle, ds)
+        else:
+            cuelga(j, calle, ds, False)
     # acometidas: del registro de su grupo al frente del lote; si la recta tocara un lote se toma el registro vecino que no lo haga
+    ULa = unary_union([l["geom"] for l in LT]).buffer(-0.05)
     RG = np.array(reg) if reg else np.zeros((0, 2))
+    nreg = {}
+    for a_ in acom:
+        nreg[a_["reg"]] = nreg.get(a_["reg"], 0) + 1
     for a_ in acom:
         l = LT[a_["lote"]]
         sg = segs[l["seg"]]["geom"]
         f_ = l["geom"].exterior.interpolate(l["geom"].exterior.project(sg.interpolate(sg.project(l["geom"].centroid))))  # punto del frente del lote
         a_["f"], a_["cruza"] = (f_.x, f_.y), False
-        if LineString([reg[a_["reg"]], a_["f"]]).intersects(ULl):
+        if LineString([reg[a_["reg"]], a_["f"]]).intersects(ULa):
             orden = np.argsort(np.linalg.norm(RG - np.array(a_["f"]), axis=1))[:8]
-            k = next((int(k) for k in orden if not LineString([tuple(RG[k]), a_["f"]]).intersects(ULl)), None)
+            k = next((int(k) for k in orden if nreg.get(int(k), 0) < Q["max_acom_reg"] and not LineString([tuple(RG[k]), a_["f"]]).intersects(ULa)), None)
             if k is None:
                 a_["cruza"] = True
             else:
+                nreg[a_["reg"]] -= 1; nreg[k] = nreg.get(k, 0) + 1
                 a_["reg"] = k
         a_["long"] = math.dist(reg[a_["reg"]], a_["f"])
-        if a_["long"] > Q["long_acom_max"] or a_["cruza"]:  # lote irregular lejos de su registro: registro propio en su lindero
+        if a_["long"] > Q["long_acom_max"] or a_["cruza"]:  # lote irregular lejos de su registro: registro propio frente al lote, en banqueta
             d = info[a_["lote"]]
             vv, gg = V[d["iv"]], V[d["iv"]]["geom"]
-            lb = lado(gg, d["sd"] * (vv["R"] / 2 - 0.8))
-            q = lb.interpolate(lb.project(gg.interpolate(min(max(lind_de(d), 0.0), gg.length))))
-            if math.dist((q.x, q.y), a_["f"]) < a_["long"] and not LineString([(q.x, q.y), a_["f"]]).intersects(ULl) and not ULi.contains(q):
+            lb = _lado(gg, d["sd"] * (vv["R"] / 2 - 0.8))
+            ops = [lb.interpolate(lb.project(gg.interpolate(min(max(lind_de(d), 0.0), gg.length)))), nearest_points(BQ, f_)[0] if not BQ.is_empty else f_]
+            ops = [Point(_a_banqueta(BQ, AR, (q.x, q.y))) for q in ops]
+            ops = [q for q in ops if not LineString([(q.x, q.y), a_["f"]]).intersects(ULa) and not ULi.contains(q)]
+            q = next((q for q in ops if math.dist((q.x, q.y), a_["f"]) <= Q["long_acom_max"]), None)  # de preferencia en el lindero; si no alcanza, frente al lote
+            if q is not None and (a_["cruza"] or math.dist((q.x, q.y), a_["f"]) < a_["long"]):
                 reg.append((q.x, q.y))
+                nreg[a_["reg"]] -= 1; nreg[len(reg) - 1] = 1
                 a_["reg"], a_["long"], a_["cruza"] = len(reg) - 1, math.dist((q.x, q.y), a_["f"]), False
+    # --- comercio: el chico se alimenta en baja tension del transformador vecino; el resto lleva transformador propio (sin factor de coincidencia)
     nom = E["P"]["lote"]["frente"] * E["P"]["lote"]["fondo"]
-    for g in E["cb"]:  # el comercio lleva sus propios transformadores, en su frente de calle (sin factor de coincidencia)
+    tri = str(Q["com_sistema"]).strip().lower().startswith("tri")
+    kcom = sorted(float(k) for k in Q["kvas_trafo_3f"]) if tri else kvas
+    limc = kcom[-1] * Q["carga_trafo"]
+    com_bt = []
+    for ig, g in enumerate(E["cb"]):
         eq = round(g.area / nom, 1)
-        m = max(1, math.ceil(eq * Q["kva_viv"] / lim))
-        cand = [q for q in g.exterior.coords if E["vial"].distance(Point(q)) < 1.5] or [g.representative_point().coords[0]]
-        for j in range(m):
-            p = cand[(j * max(1, len(cand) // m)) % len(cand)]
-            tr.append(dict(xy=p, viv=eq / m, verde=False, com=True, nodo=cerca(nodos, p), calle="", cad=0.0))
+        kva_c = eq * Q["kva_viv"]
+        otros = unary_union([l["geom"] for l in LT] + [o for k, o in enumerate(E["cb"]) if k != ig] + E["cc"] + E["acd"])
+        cand = [q for q in list(g.exterior.coords)[:-1] if E["vial"].distance(Point(q)) < 1.5] or [g.representative_point().coords[0]]
+        cand.sort(key=lambda q: otros.distance(Point(q)) > 0.3)  # de preferencia en el lindero con otro predio
+        banq = lambda q: (lambda r: (r.x, r.y))(nearest_points(BQm, Point(q))[0]) if not BQm.is_empty and BQm.distance(Point(q)) < 2.5 else q
+        hecho = False
+        if tr and 0 < kva_c <= Q["com_kva_bt"] + 1e-9:
+            p = banq(cand[0])
+            i2 = min(range(len(segs)), key=lambda i: segs[i]["geom"].distance(Point(p)))
+            s2 = segs[i2]["geom"].project(Point(p))
+            amp = kva_c * 1000 / vbt
+            ops = []
+            for j, t in enumerate(tr):
+                if t.get("com"):
+                    continue
+                dist = ruta(j)[0]
+                lf = abs(t["ss"] - s2) if t["seg"] == i2 else min(dist.get(segs[i2]["a"], 1e18) + s2, dist.get(segs[i2]["b"], 1e18) + segs[i2]["long"] - s2)
+                ops.append((lf, j))
+            for lf, j in sorted(ops):
+                leq = lf + V[segs[i2]["via"]]["R"]  # carga concentrada en la punta; se suma un cruce de calle
+                dvc = lambda c: 100 * 2 * amp * _zef(Q, c[1]) * leq / 1000 / vbt
+                cal = next((c for c in Q["cables_bt"] if dvc(c) <= Q["dv_max"] and amp <= capc(c)), None)
+                if lf > 1e17 or cal is None or (tr[j]["viv"] + eq) * Q["kva_viv"] * _fc(Q, tr[j]["viv"] + eq) > lim + 1e-9:
+                    continue
+                geo, _ = camino(j, off_bt, dest=(i2, s2, p))
+                if not geo or any(g_.intersects(ULi) for g_ in geo):
+                    continue
+                bt.extend(dict(tr=j, geom=g_, lotes=0, liga=True) for g_ in geo[:-1])
+                bt.append(dict(tr=j, geom=geo[-1], lotes=eq, nram=eq, nmax=eq, leq=leq, amp=amp, imax=amp, cap=capc(cal), cable=cal[0], r=cal[1], z=_zef(Q, cal[1]), calle="COMERCIO (viv. equiv.)", dv=dvc(cal), com=True))
+                tr[j]["viv"] += eq
+                tr[j]["com_bt"] = tr[j].get("com_bt", 0.0) + eq
+                com_bt.append(p)
+                hecho = True
+                break
+        if not hecho:
+            m = max(1, math.ceil(kva_c / limc))
+            for j in range(m):
+                p = banq(cand[(j * max(1, len(cand) // m)) % len(cand)])
+                tr.append(dict(xy=p, viv=eq / m, verde=False, com=True, tri=tri, nodo=cerca(nodos, p), calle="", cad=0.0))
+                ancla(tr[-1])
     for g in E["cc"]:
         min(tr, key=lambda t: math.dist(t["xy"], g.centroid.coords[0]))["viv"] += 1.0
-    # --- alumbrado: todas las calles, del inicio al final; el poste se lleva al lindero entre dos lotes mas cercano
-    lum, cir, lum_calle, pos = [], [], {}, []
-    sep_real = 0.0
-    for iv, v in enumerate(V):
+    # --- alumbrado: todas las calles. El poste va en banqueta, en el lindero entre dos lotes mas cercano; nunca dentro del arroyo de un crucero
+    # ni de un retorno. La separacion maxima se revisa con la distancia real entre postes consecutivos.
+    lum, cir, lum_calle, pos, cir_calle = [], [], {}, [], {}
+    sep_real, sep = 0.0, float(Q["sep_lum"])
+    punta_de = lambda g_: (g_.coords[0], g_.coords[-1])
+    VI = E["vial"].buffer(0.2)
+    for iv in sorted(range(len(V)), key=lambda i: (V[i]["tipo"] != "C", -V[i]["geom"].length, i)):
+        v = V[iv]
         g = v["geom"]
         if g.length < 5:
             continue
-        n0 = max(2 if g.length > 20 else 1, int(math.ceil(g.length / Q["sep_lum"])) + 1)
-        for n in range(n0, n0 + max(3, n0 // 4) + 1):  # si al mover postes al lindero se abre un claro mayor al maximo, se agrega un poste
+        cl = calle_de(iv)
+        lados = {sd: _lado(g, sd * (v["arroyo"] / 2 + 0.4)) for sd in (1, -1)}
+        pt = lambda s_, sd: (lambda q: (q.x, q.y))(lados[sd].interpolate(lados[sd].project(g.interpolate(s_))))
+        est = [k * 0.5 for k in range(int(g.length / 0.5) + 1)]
+        val = {sd: [s_ for s_ in est if not AR.contains(Point(pt(s_, sd))) and VI.contains(Point(pt(s_, sd)))] for sd in (1, -1)}
+        if not val[1] and not val[-1]:
+            continue
+        val = {sd: val[sd] or val[-sd] for sd in (1, -1)}
+        sA, sB = min(val[1][0], val[-1][0]), max(val[1][-1], val[-1][-1])
+        lds = {sd: [x for x in linds.get((iv, sd), []) if sA <= x <= sB and not AR.contains(Point(pt(x, sd)))] for sd in (1, -1)}
+        frente = {sd: [(d["f0"], d["f1"]) for d in vec.get((iv, sd), [])] for sd in (1, -1)}
+
+        def pon(s_, sd):
+            """Estacion del poste: el lindero mas cercano; donde no hay lotes de frente, la estacion pedida (fuera del arroyo)."""
+            c_ = [x for x in lds[sd] if abs(x - s_) <= 0.6 * fr]
+            if c_:
+                return min(c_, key=lambda x: abs(x - s_))
+            s2 = min(val[sd], key=lambda x: abs(x - s_))
+            if any(lo + 0.8 < s2 < hi - 0.8 for lo, hi in frente[sd]) and lds[sd]:  # caeria a media fachada: se lleva al lindero aunque quede mas lejos
+                return min(lds[sd], key=lambda x: abs(x - s_))
+            return s2
+
+        n0 = max(2 if sB - sA > 20 else 1, int(math.ceil((sB - sA) / sep)) + 1)
+        for n in range(n0, n0 + 16):  # si al mover postes al lindero se abre un claro mayor al maximo, se agrega un poste
             ps = []
             for j in range(n):
-                s_ = j * g.length / max(n - 1, 1) if n > 1 else g.length / 2
+                s_ = sA + j * (sB - sA) / (n - 1) if n > 1 else (sA + sB) / 2
                 sd = 1 if (j % 2 == 0 or v["tipo"] != "C") else -1
-                s_ = min(max(s_, 0.02 * g.length), 0.98 * g.length)
-                c_ = [x for x in linds.get((iv, sd), []) if abs(x - s_) <= 0.6 * fr and 0.02 * g.length <= x <= 0.98 * g.length]
-                ps.append((min(c_, key=lambda x: abs(x - s_)) if c_ else s_, sd))
-            claro = max([b_[0] - a_[0] for a_, b_ in zip(ps, ps[1:])] or [0.0])
-            if claro <= Q["sep_lum"] + 0.05:
+                s2 = pon(s_, sd)
+                q = pt(s2, sd)
+                ya = next((e_ for e_ in lum if math.dist(e_, q) < 6.0), None)  # poste de otra calle a menos de 6 m: se aprovecha, no se duplica
+                if ps and math.dist(ps[-1][2], ya or q) < 5.0:
+                    continue
+                ps.append((s2, sd, ya or q, ya is None))
+            claro = max([math.dist(a_[2], b_[2]) for a_, b_ in zip(ps, ps[1:])] or [0.0])
+            if claro <= sep + 1e-6:
                 break
         sep_real = max(sep_real, claro)
-        lados = {}
-        cl = v.get("calle", v["id"])
-        for s_, sd in ps:
-            if sd not in lados:
-                lados[sd] = lado(g, sd * (v["arroyo"] / 2 + 0.4))
-            q = lados[sd].interpolate(lados[sd].project(g.interpolate(s_)))
-            lum.append((q.x, q.y)); pos.append(dict(calle=cl, cad=cad_de(v, s_)))
-            lum_calle[cl] = lum_calle.get(cl, 0) + 1
-        cir += list(lados.values())
-    for c in E["finales"]:  # remate de retorno: se suma al circuito de la calle a la que pertenece
-        lum.append((c[0], c[1] + 0.01))
+        for s2, sd, q, nuevo in ps:
+            if nuevo:
+                lum.append(q); pos.append(dict(calle=cl, cad=cad_de(v, s2), iv=iv, sd=sd))
+                lum_calle[cl] = lum_calle.get(cl, 0) + 1
+        # circuito por la banqueta entre el primer y el ultimo poste; se prolonga hasta el crucero donde la calle continua en otro tramo
+        s_min, s_max = min(p_[0] for p_ in ps), max(p_[0] for p_ in ps)
+        for s_e, pe in ((0.0, g.coords[0]), (g.length, g.coords[-1])):
+            if any(k != iv and calle_de(k) == cl and min(math.dist(pe, V[k]["geom"].coords[0]), math.dist(pe, V[k]["geom"].coords[-1])) < 1.5 for k in range(len(V))):
+                s_min, s_max = min(s_min, s_e), max(s_max, s_e)
+        if s_max - s_min < 1.0:
+            s_min, s_max = max(s_min - 1.0, 0.0), min(s_max + 1.0, g.length)
+        usados = sorted({p_[1] for p_ in ps})
+        nuevas = [_lado(substring(g, s_min, s_max), sd * (v["arroyo"] / 2 + 0.4)) for sd in usados]
+        if len(nuevas) == 2:  # avenida con postes en los dos paramentos: un cruce perpendicular liga los dos lados
+            a_, b_ = nuevas[0].interpolate(0.5, normalized=True), None
+            b_ = nearest_points(nuevas[1], a_)[0]
+            nuevas.append(LineString([(a_.x, a_.y), (b_.x, b_.y)]))
+        for s2, sd, q, nuevo in ps:  # poste aprovechado de otra calle o fuera de la linea: derivacion corta
+            q0 = nearest_points(nuevas[usados.index(sd)], Point(q))[0]
+            if nuevo and math.dist((q0.x, q0.y), q) > 0.5:
+                nuevas.append(LineString([(q0.x, q0.y), q]))
+        prev = [o for o in cir_calle.get(cl, []) if o["iv"] != iv]
+        for g_ in nuevas[:len(usados)] if prev else []:  # continuidad con los otros tramos de la misma calle: si las puntas no coinciden, cruce en escuadra
+            for pe in punta_de(g_):
+                pn = min((g.coords[0], g.coords[-1]), key=lambda x: math.dist(x, pe))
+                if math.dist(pn, pe) > v["R"]:
+                    continue
+                dmin = lambda o: min(math.dist(pe, x) for x in punta_de(o["g"]))
+                o = min(prev, key=dmin)
+                if 0.5 < dmin(o) < v["R"] + 3.0 and min(math.dist(pn, x) for x in punta_de(V[o["iv"]]["geom"])) < 1.5:
+                    u_ = _une(g_, o["g"], pn, ULi)
+                    if u_ is not None:
+                        nuevas.append(u_)
+        cir_calle.setdefault(cl, []).extend(dict(iv=iv, g=g_) for g_ in nuevas[:len(usados)])
+        cir += nuevas
+    esq2 = {}  # vertices de lote compartidos por dos lotes (linderos) para rematar los retornos
+    for l in LT:
+        for q in list(l["geom"].exterior.coords)[:-1]:
+            esq2.setdefault((round(q[0], 1), round(q[1], 1)), []).append(q)
+    esq2 = [qs[0] for qs in esq2.values() if len(qs) > 1 and E["vial"].distance(Point(qs[0])) < 0.3]
+    nfin = 0
+    for c in E["finales"]:  # remate de retorno: en la banqueta del fondo, en un lindero; se suma al circuito de la calle a la que pertenece
         iv = min(range(len(V)), key=lambda i: V[i]["geom"].distance(Point(c[0], c[1])))
-        pos.append(dict(calle=V[iv].get("calle", V[iv]["id"]), cad=cad_de(V[iv], V[iv]["geom"].project(Point(c[0], c[1])))))
-    if E["finales"]:
-        lum_calle["Remates de retorno"] = len(E["finales"])
-    # --- punto de la red de calles frente a cada transformador (tramo mas cercano y posicion sobre el)
-    for t in tr:
-        p = Point(t["xy"])
-        i = min(range(len(segs)), key=lambda i: segs[i]["geom"].distance(p))
-        t["seg"], t["ss"] = i, segs[i]["geom"].project(p)
+        g = V[iv]["geom"]
+        s_ = g.project(Point(c[0], c[1]))
+        o = g.interpolate(s_ - 3.0 if s_ > g.length / 2 else s_ + 3.0)
+        dn = math.dist((o.x, o.y), c[:2]) or 1.0
+        u = ((c[0] - o.x) / dn, (c[1] - o.y) / dn)
+        rb = E["arroyo"].exterior.distance(Point(c[0], c[1])) + 3.0
+        cs = [q for q in esq2 if math.dist(q, c[:2]) < rb and (q[0] - c[0]) * u[0] + (q[1] - c[1]) * u[1] > 0]
+        q = None
+        if cs:
+            b = max(cs, key=lambda q_: (q_[0] - c[0]) * u[0] + (q_[1] - c[1]) * u[1])
+            db = math.dist(b, c[:2])
+            q = (b[0] + 0.6 * (c[0] - b[0]) / db, b[1] + 0.6 * (c[1] - b[1]) / db)
+        if q is None or AR.contains(Point(q)) or ULi.contains(Point(q)):
+            q = _a_banqueta(BQ, AR, (c[0] + u[0] * (rb - 3.0), c[1] + u[1] * (rb - 3.0)))
+        if any(math.dist(q, e_) < 5.0 for e_ in lum):
+            continue
+        cl = calle_de(iv)
+        lum.append(q); pos.append(dict(calle=cl, cad=cad_de(V[iv], s_), iv=iv, sd=0))
+        nfin += 1
+        lc = [o_["g"] for o_ in cir_calle.get(cl, []) if o_["iv"] == iv]
+        if not lc:  # tramo corto sin postes propios (solo el retorno): su circuito corre por la banqueta y se liga al resto de la calle
+            gn = _lado(g, V[iv]["arroyo"] / 2 + 0.4)
+            prev = [o_ for o_ in cir_calle.get(cl, []) if o_["iv"] != iv]
+            pn = g.coords[0] if s_ > g.length / 2 else g.coords[-1]
+            if prev:
+                o_ = min(prev, key=lambda o_: o_["g"].distance(Point(pn)))
+                u_ = _une(gn, o_["g"], pn, ULi) if min(math.dist(_punta(o_["g"], pn), pn), o_["g"].distance(Point(pn))) < V[iv]["R"] + 3.0 else None
+                if u_ is not None and min(math.dist(_punta(o_["g"], pn), pn), 99.0) < V[iv]["R"] + 3.0:
+                    cir.append(u_)
+            cir.append(gn); cir_calle.setdefault(cl, []).append(dict(iv=iv, g=gn))
+            lc = [gn]
+        if lc:
+            q0 = nearest_points(min(lc, key=lambda g_: g_.distance(Point(q))), Point(q))[0]
+            if math.dist((q0.x, q0.y), q) > 0.5:
+                cir.append(LineString([(q0.x, q0.y), q]))
+    if nfin:
+        lum_calle["Remates de retorno"] = nfin
     # --- circuitos de alumbrado: uno por calle, alimentado desde el transformador habitacional mas cercano por vialidad
     il = Q["w_lum"] / Q["fp"] / Q["v_al"]  # corriente por luminaria
     kal = Q["w_lum"] / Q["fp"] / 1000.0  # kVA por luminaria
@@ -1821,10 +2174,6 @@ def calc_re(E, Q, nodos, segs, ady):
         for k in (s["a"], s["b"]):
             cadn.setdefault(v.get("calle", v["id"]), {})[k] = cad_de(v, v["geom"].project(Point(nodos[k]["xy"])))
     hab = [j for j, t in enumerate(tr) if not t.get("com")] or list(range(len(tr)))
-    rutas = {}
-    for j in hab:
-        s = segs[tr[j]["seg"]]
-        rutas[j] = _dij(segs, ady, {s["a"]: tr[j]["ss"], s["b"]: s["long"] - tr[j]["ss"]})
     al, al_geo = [], []
     dem0 = lambda t: t["viv"] * Q["kva_viv"] * (1.0 if t.get("com") else _fc(Q, t["viv"])) + t.get("kva_al", 0.0)
     for cl in sorted({p["calle"] for p in pos}, key=lambda c_: -sum(1 for p in pos if p["calle"] == c_)):
@@ -1834,41 +2183,28 @@ def calc_re(E, Q, nodos, segs, ady):
         ops = [(abs(tr[j]["cad"] - cmed) * 1e-3, j, None) for j in mios]  # primero un transformador de la misma calle
         for j in hab:
             if j not in mios and cadn.get(cl):
-                e = min(cadn[cl], key=lambda k: rutas[j][0].get(k, 1e18))
-                ops.append((1e3 + rutas[j][0].get(e, 1e18), j, e))
+                e = min(cadn[cl], key=lambda k: ruta(j)[0].get(k, 1e18))
+                ops.append((1e3 + ruta(j)[0].get(e, 1e18), j, e))
         ops.sort(key=lambda o: o[0])
         # el circuito se carga al transformador mas cercano que conserve su cargabilidad
         _, j, e = next((o for o in ops if dem0(tr[o[1]]) + len(pp) * kal <= lim + 1e-9), ops[0])
         t = tr[j]
         geo = []
-        if e is None:  # murete junto al transformador de la propia calle; se liga al circuito cruzando la banqueta o el arroyo
+        lc = [o_["g"] for o_ in cir_calle.get(cl, [])]
+        if e is None:  # murete junto al transformador de la propia calle; se liga al circuito cruzando la banqueta o el arroyo en perpendicular
             c0 = t["cad"]
-            lv = [g_ for g_ in cir if g_.distance(Point(t["xy"])) < V[segs[t["seg"]]["via"]]["R"]]
-            if lv:
-                q = nearest_points(min(lv, key=lambda g_: g_.distance(Point(t["xy"]))), Point(t["xy"]))[0]
+            if lc:
+                q = nearest_points(min(lc, key=lambda g_: g_.distance(Point(t["xy"]))), Point(t["xy"]))[0]
                 if math.dist((q.x, q.y), t["xy"]) > 0.3:
                     geo.append(LineString([t["xy"], (q.x, q.y)]))
-        else:  # la calle no tiene transformador: el alimentador llega por vialidad hasta el crucero mas cercano de esa calle
+        else:  # la calle no tiene transformador: el alimentador llega por la banqueta hasta el crucero mas cercano de esa calle
             c0 = cadn[cl][e]
-            k, pz = e, []
-            while rutas[j][1].get(k):
-                u, i = rutas[j][1][k]
-                pz.append((i, k)); k = u
-            s = segs[t["seg"]]
-            off = lambda i: V[segs[i]["via"]]["arroyo"] / 2 + 0.4
-            g0 = substring(s["geom"], 0.0, t["ss"]) if k == s["a"] else substring(s["geom"], t["ss"], s["long"])
-            ant, pn = (lado(g0, off(t["seg"])) if g0.length > 0.5 else None), nodos[k]["xy"]
-            if ant is not None:
-                geo.append(ant)
-                q = nearest_points(ant, Point(t["xy"]))[0]
-                geo.append(LineString([t["xy"], (q.x, q.y)]))
-            for i, kk in reversed(pz):
-                gi = lado(segs[i]["geom"], off(i))
-                if ant is not None:
-                    u_ = _une(ant, gi, pn, ULi)
-                    if u_ is not None:
-                        geo.append(u_)
-                geo.append(gi); ant, pn = gi, nodos[kk]["xy"]
+            geo, ult = camino(j, off_al, e=e)
+            if lc:
+                gc = min(lc, key=lambda g_: g_.distance(Point(nodos[e]["xy"])))
+                u_ = _une(ult, gc, nodos[e]["xy"], ULi) if ult is not None else LineString([t["xy"], _punta(gc, t["xy"])])
+                if u_ is not None:
+                    geo.append(u_)
         l0 = sum(g_.length for g_ in geo)
         ad, at = [p["cad"] - c0 for p in pp if p["cad"] >= c0], [c0 - p["cad"] for p in pp if p["cad"] < c0]
         mom = max(sum(ad), sum(at))  # momento del ramal mas cargado: suma de distancias (luminaria x m)
@@ -1883,14 +2219,43 @@ def calc_re(E, Q, nodos, segs, ady):
     for t in tr:
         t["fc"] = 1.0 if t.get("com") else _fc(Q, t["viv"])
         t["dem"] = t["viv"] * Q["kva_viv"] * t["fc"] + t.get("kva_al", 0.0)
-        t["kva"] = next((k for k in kvas if t["dem"] <= k * Q["carga_trafo"] + 1e-9), kvas[-1])
+        serie = kcom if t.get("com") else kvas
+        t["kva"] = next((k for k in serie if t["dem"] <= k * Q["carga_trafo"] + 1e-9), serie[-1])
     fases = {"A": 0.0, "B": 0.0, "C": 0.0}
-    for t in sorted(tr, key=lambda t: -t["dem"]):  # el de mayor demanda primero, siempre a la fase menos cargada
+    for t in tr:  # el transformador trifasico reparte su carga por igual en las tres fases
+        if t.get("tri"):
+            t["fase"] = "ABC"
+            for f in fases:
+                fases[f] += t["dem"] / 3.0
+    for t in sorted((t for t in tr if not t.get("tri")), key=lambda t: -t["dem"]):  # el monofasico de mayor demanda primero, siempre a la fase menos cargada
         f = min(fases, key=lambda k: (fases[k], k))
         t["fase"] = f; fases[f] += t["dem"]
+    mono = [t for t in tr if not t.get("tri")]
+    for _ in range(200):  # afinado: se cambia de fase un transformador, o se intercambian dos, mientras baje la diferencia entre fases
+        dif = max(fases.values()) - min(fases.values())
+        mejor = None
+        for t in mono:
+            for f in "ABC":
+                if f != t["fase"]:
+                    n_ = dict(fases); n_[t["fase"]] -= t["dem"]; n_[f] += t["dem"]
+                    d_ = max(n_.values()) - min(n_.values())
+                    if d_ < dif - 1e-9 and (mejor is None or d_ < mejor[0]):
+                        mejor = (d_, [(t, f)])
+        for a_ in range(len(mono)):
+            for b_ in range(a_ + 1, len(mono)):
+                t1, t2 = mono[a_], mono[b_]
+                if t1["fase"] != t2["fase"]:
+                    n_ = dict(fases); n_[t1["fase"]] += t2["dem"] - t1["dem"]; n_[t2["fase"]] += t1["dem"] - t2["dem"]
+                    d_ = max(n_.values()) - min(n_.values())
+                    if d_ < dif - 1e-9 and (mejor is None or d_ < mejor[0]):
+                        mejor = (d_, [(t1, t2["fase"]), (t2, t1["fase"])])
+        if mejor is None:
+            break
+        for t, f in mejor[1]:
+            fases[t["fase"]] -= t["dem"]; fases[f] += t["dem"]; t["fase"] = f
     prom = sum(fases.values()) / 3.0
     desb = 100 * (max(fases.values()) - min(fases.values())) / prom if prom > 0 else 0.0
-    # --- media tension: del acceso a cada transformador, por la banqueta
+    # --- media tension: del acceso a cada transformador, por la banqueta; una linea continua por calle
     acc = cerca(nodos, E["acceso"])
     dist, padre = arbol(nodos, segs, ady, acc)
     mt, cub, ligas, votos = set(), {}, set(), {}
@@ -1902,17 +2267,23 @@ def calc_re(E, Q, nodos, segs, ady):
         ant = t["seg"]
         while padre.get(k):
             u, i = padre[k]
-            if i != ant:
-                ligas.add((ant, i, k))
+            if segs[i]["via"] != segs[ant]["via"]:
+                ligas.add((segs[ant]["via"], segs[i]["via"], k))
             mt.add(i); cub.setdefault(i, []).append((0.0, segs[i]["long"]))
             ant, k = i, u
         a, b = s["geom"].interpolate(max(t["ss"] - 0.5, 0)), s["geom"].interpolate(min(t["ss"] + 0.5, s["long"]))
         sd = 1 if (b.x - a.x) * (t["xy"][1] - a.y) - (b.y - a.y) * (t["xy"][0] - a.x) > 0 else -1
         votos[s["via"]] = votos.get(s["via"], 0.0) + sd * max(t["dem"], 0.1)
-    pzs = {}  # tramo -> lineas de media tension en la banqueta del lado donde quedan mas transformadores
+    cubv = {}  # via -> intervalos cubiertos, medidos sobre el eje de la via
     for i, ints in cub.items():
-        v = V[segs[i]["via"]]
-        sd = 1 if votos.get(segs[i]["via"], -1.0) > 0 else -1
+        gv = V[segs[i]["via"]]["geom"]
+        for lo, hi in ints:
+            a_, b_ = gv.project(segs[i]["geom"].interpolate(lo)), gv.project(segs[i]["geom"].interpolate(hi))
+            cubv.setdefault(segs[i]["via"], []).append((min(a_, b_), max(a_, b_)))
+    pzs = {}  # via -> lineas de media tension en la banqueta del lado donde quedan mas transformadores
+    for iv, ints in cubv.items():
+        v = V[iv]
+        sd = 1 if votos.get(iv, -1.0) > 0 else -1
         ints.sort()
         un = [list(ints[0])]
         for lo, hi in ints[1:]:
@@ -1923,23 +2294,68 @@ def calc_re(E, Q, nodos, segs, ady):
         for lo, hi in un:
             if hi - lo < 0.5:
                 continue
-            gs = substring(segs[i]["geom"], lo, hi)
+            gs = substring(v["geom"], lo, hi)
             for off in (v["arroyo"] / 2 + 0.75 * (v["R"] - v["arroyo"]) / 2, v["arroyo"] / 2 + 0.4, v["arroyo"] / 2 - 1.0, 0.0):
-                ln = lado(gs, sd * off) if off > 0 else gs
+                ln = _lado(gs, sd * off) if off > 0 else gs
                 if not ln.intersects(ULi):
                     break
-            pzs.setdefault(i, []).append(ln)
-    mt_geo = [g_ for ls in pzs.values() for g_ in ls]
-    mt_lig, mt_der = [], []
-    cerca_de = lambda i, p: min(pzs[i], key=lambda g_: g_.distance(Point(p)))
-    for i, j, k in sorted(ligas):
-        if i in pzs and j in pzs:
-            u_ = _une(cerca_de(i, nodos[k]["xy"]), cerca_de(j, nodos[k]["xy"]), nodos[k]["xy"], ULi)
+            pzs.setdefault(iv, []).append(ln)
+    mt_lig, mt_der, cruces = [], [], []
+    for ia, ib, k in sorted(ligas):  # en cada crucero las dos lineas se recortan o prolongan en recta hasta encontrarse: cruce perpendicular, sin diagonal
+        if ia not in pzs or ib not in pzs:
+            continue
+        pn = nodos[k]["xy"]
+        ja, jb = (min(range(len(pzs[x])), key=lambda n_: pzs[x][n_].distance(Point(pn))) for x in (ia, ib))
+        ga, gb = pzs[ia][ja], pzs[ib][jb]
+        en_punta = lambda g_: math.dist(_punta(g_, pn), pn) < 12.0
+        ea, eb = (_alarga(g_, pn, 25.0) if en_punta(g_) else g_ for g_ in (ga, gb))
+        ptsx = []
+        if en_punta(ga):  # primero contra las lineas ya tendidas de las otras calles (la avenida puede venir en varios tramos)
+            for y, ls in pzs.items():
+                for n_, o in enumerate(ls):
+                    if y != ia and o.distance(Point(pn)) < 12.0:
+                        it = ea.intersection(o)
+                        for q in (getattr(it, "geoms", [it]) if not it.is_empty else []):
+                            if q.geom_type == "Point":
+                                ptsx.append(q); jb, gb, eb = (jb, gb, eb) if y == ib and n_ == jb else (jb, gb, gb)
+        if ptsx:
+            eb = gb  # el tronco no se toca: la derivacion llega a el
+        else:
+            it = ea.intersection(eb)
+            ptsx = [q for q in getattr(it, "geoms", [it]) if q.geom_type == "Point"] if not it.is_empty else []
+        if not ptsx:
+            u_ = _une(ga, gb, pn, ULi)
             if u_ is not None:
                 mt_lig.append(u_)
+            continue
+        X = min(ptsx, key=lambda q: q.distance(Point(pn)))
+        nuevo = {}
+        for x, jx, g_, e_ in ((ia, ja, ga, ea), (ib, jb, gb, eb)):
+            if not en_punta(g_) or (x == ib and e_ is g_):
+                continue
+            sx, sp = e_.project(X), e_.project(Point(_punta(g_, pn)))
+            lejos = 0.0 if sp > e_.length / 2 else e_.length  # se conserva de la punta lejana al punto de encuentro
+            corta = substring(e_, min(sx, lejos), max(sx, lejos))
+            cola = substring(e_, min(sx, sp), max(sx, sp))  # el pedazo que se quita o se agrega junto al crucero
+            if abs(sx - sp) < 0.05 or corta.length < 0.5:
+                continue
+            otras = [o for y, ls in pzs.items() for n_, o in enumerate(ls) if (y, n_) not in ((ia, ja), (ib, jb))]
+            if cola.length > 0.05 and any(o.distance(cola) < 0.05 and o.distance(X) > 0.05 for o in otras):
+                continue  # otra linea se apoya en ese pedazo (la calle continua): no se toca
+            if corta.intersects(ULi):
+                continue
+            nuevo[(x, jx)] = corta
+        for (x, jx), g_ in nuevo.items():
+            pzs[x][jx] = g_
+        if min(o.distance(pzs[ia][ja]) for y, ls in pzs.items() for o in ls if y != ia) > 0.05:
+            u_ = _une(pzs[ia][ja], pzs[ib][jb], pn, ULi)
+            if u_ is not None:
+                mt_lig.append(u_)
+        cruces.append(((X.x, X.y), (ia, ja), (ib, jb)))
+    mt_geo = [g_ for ls in pzs.values() for g_ in ls]
     sin = 0
-    for t in tr:  # derivacion de la linea al transformador
-        ls = pzs.get(t["seg"]) or mt_geo
+    for t in tr:  # derivacion de la linea al transformador, perpendicular a la calle
+        ls = pzs.get(segs[t["seg"]]["via"]) or mt_geo
         if not ls:
             sin += 1
             continue
@@ -1948,34 +2364,78 @@ def calc_re(E, Q, nodos, segs, ady):
             mt_der.append(LineString([(q.x, q.y), t["xy"]]))
         t["mt"] = (q.x, q.y)
     lmt = sum(g_.length for g_ in mt_geo + mt_lig + mt_der)
-    regmt = {(round(q[0]), round(q[1])): q for g_ in mt_geo for q in (g_.coords[0], g_.coords[-1])}
-    regmt.update({(round(t["mt"][0]), round(t["mt"][1])): t["mt"] for t in tr if t.get("mt")})
-    # --- comprobacion: nada de la red pasa por propiedad privada
-    cruzan = sum(1 for a_ in acom if a_["cruza"]) + sum(1 for b in bt if b["geom"].intersects(ULl))
-    cruzan += sum(1 for g_ in mt_geo + mt_lig + mt_der + al_geo + cir if g_.intersects(ULi))
+    if mt_geo:  # continuidad: toda la red debe quedar en una sola pieza
+        red_mt = unary_union([g_.buffer(0.15) for g_ in mt_geo + mt_lig + mt_der])
+        partes = list(getattr(red_mt, "geoms", [red_mt]))
+        if len(partes) > 1:
+            pa = min(partes, key=lambda p_: p_.distance(Point(nodos[acc]["xy"])))
+            sin += sum(1 for t in tr if t.get("mt") and not pa.buffer(0.3).contains(Point(t["xy"])))
+    AR2 = E["arroyo"].buffer(0.15)
+
+    def reg_en(g_, q):
+        """Punto de la linea g_ mas cercano a q (a lo largo de la linea) que queda en banqueta."""
+        s0 = g_.project(Point(q))
+        for k in range(0, 41):
+            for s_ in ((s0 + 0.5 * k, s0 - 0.5 * k) if k else (s0,)):
+                if 0.0 <= s_ <= g_.length:
+                    r = g_.interpolate(s_)
+                    if not AR2.contains(r):
+                        return (r.x, r.y)
+        return None
+
+    regmt = []
+    for X, (ia, ja), (ib, jb) in cruces:  # un registro en banqueta a cada lado del cruce
+        regmt += [reg_en(pzs[ia][ja], X), reg_en(pzs[ib][jb], X)]
+    for g_ in mt_geo:  # puntas de linea
+        regmt += [reg_en(g_, g_.coords[0]), reg_en(g_, g_.coords[-1])]
+    regmt += [t["mt"] for t in tr if t.get("mt") and not AR2.contains(Point(t["mt"]))]
+    unicos = []
+    for q in regmt:
+        if q is not None and all(math.dist(q, o) > 2.0 for o in unicos):
+            unicos.append(q)
+    # --- comprobacion: nada de la red pasa por propiedad privada (lotes, comercio y casa club)
+    cruzan = sum(1 for a_ in acom if a_["cruza"] or LineString([reg[a_["reg"]], a_["f"]]).intersects(ULa)) + sum(1 for b in bt if b["geom"].intersects(ULc))
+    cruzan += sum(1 for g_ in mt_geo + mt_lig + mt_der + al_geo + cir if g_.intersects(ULc))
+    cruzan += sum(1 for q in reg + unicos + lum + [t["xy"] for t in tr] if ULc.contains(Point(q)))
+    en_arroyo = sum(1 for q in reg + unicos + lum + [t["xy"] for t in tr] if AR.contains(Point(q)))
     por_reg = {}
     for a_ in acom:
         por_reg[a_["reg"]] = por_reg.get(a_["reg"], 0) + 1
-    return dict(tr=tr, mt=sorted(mt), mt_geo=mt_geo, mt_lig=mt_lig, mt_der=mt_der, lmt=lmt, regmt=list(regmt.values()), mt_sin=sin, fases=fases, desb=desb,
-                lum=lum, lum_calle=lum_calle, cir=cir, al=al, al_geo=al_geo, sep_real=sep_real, acc=acc, total=tot, dem=sum(t["dem"] for t in tr), bt=bt, reg=reg, de=de,
-                acom=acom, acom_reg_max=max(por_reg.values() or [0]), acom_long_max=max([a_["long"] for a_ in acom] or [0.0]),
+    return dict(tr=tr, mt=sorted(mt), mt_geo=mt_geo, mt_lig=mt_lig, mt_der=mt_der, lmt=lmt, regmt=unicos, mt_sin=sin, fases=fases, desb=desb, tri=tri, com_bt=com_bt, sin_vecino=sin_vecino,
+                lum=lum, lum_calle=lum_calle, cir=cir, al=al, al_geo=al_geo, sep_real=sep_real, pos=pos, acc=acc, total=tot, dem=sum(t["dem"] for t in tr), bt=bt, reg=reg, de=de,
+                acom=acom, acom_reg_max=max(por_reg.values() or [0]), acom_long_max=max([a_["long"] for a_ in acom] or [0.0]), en_arroyo=int(en_arroyo),
                 acom_fuera=sum(1 for n in por_reg.values() if n > Q["max_acom_reg"]) + sum(1 for a_ in acom if a_["long"] > Q["long_acom_max"]), cruzan=int(cruzan))
 
 
 def _ubic(t):
-    return "banqueta junto a area verde" if t["verde"] else ("frente de lote comercial" if t.get("com") else "banqueta, lindero entre dos lotes")
+    return "banqueta junto a area verde" if t["verde"] else ("banqueta, lindero del lote comercial" if t.get("com") else "banqueta, lindero entre dos lotes")
 
 
-def _trafos(pl, E, Q, nodos, R, capa="RE-TRANSFORMADOR"):
+def _com_txt(Q, R):
+    """Como se alimenta el comercio, para declararlo igual en planos, Excel y memoria."""
+    n_tr, n_bt = sum(1 for t in R["tr"] if t.get("com")), len(R.get("com_bt", []))
+    sis = "trifasico (3 fases, 4 hilos)" if R.get("tri") else "monofasico (1 fase, 3 hilos, 240/120 V)"
+    return "Comercio: sistema %s, parametro com_sistema. %d lote(s) con transformador propio y %d alimentado(s) en baja tension del transformador vecino (demanda de hasta %s kVA)." % (
+        sis, n_tr, n_bt, format(Q["com_kva_bt"], "g"))
+
+
+def _trafos(pl, E, Q, nodos, R, capa="RE-TRANSFORMADOR", segs=None):
     Q = _qre(Q)
-    filas = [["CUADRO DE TRANSFORMADORES (demanda con factor de coincidencia; incluye el alumbrado que alimenta)"],
-             ["TRANSF.", "VIVIENDAS", "F. COINC.", "ALUMB. (kVA)", "DEMANDA (kVA)", "CAPAC. (kVA)", "CARGA (%)", "FASE", "UBICACION"]]
+    filas = [["CUADRO DE TRANSFORMADORES (demanda = viviendas x kVA por vivienda x factor de coincidencia + alumbrado que alimenta)"],
+             ["TRANSF.", "VIVIENDAS O EQUIV.", "F. COINC.", "ALUMB. (kVA)", "DEMANDA (kVA)", "CAPAC. (kVA)", "CARGA (%)", "FASE", "CALLE Y UBICACION"]]
     for j, t in enumerate(R["tr"]):
         x, y = t["xy"]
         pl.linea([(x - 1.5, y - 1.5), (x + 1.5, y - 1.5), (x + 1.5, y + 1.5), (x - 1.5, y + 1.5)], capa, True)
         pl.linea([(x - 1.5, y - 1.5), (x + 1.5, y + 1.5)], capa)
-        pl.texto("T-%02d  %s kVA  F-%s" % (j + 1, format(t["kva"], "g"), t["fase"]), x, y + 3.4, 1.6, capa)
-        filas.append(["T-%02d" % (j + 1), float(t["viv"]), float(t["fc"]), float(t.get("kva_al", 0.0)), float(t["dem"]), float(t["kva"]), float(100 * t["dem"] / t["kva"]), t["fase"], _ubic(t)])
+        g = segs[t["seg"]]["geom"] if segs is not None and "seg" in t else None  # la etiqueta va del lado del lote, fuera de la calle, para no encimarse con las lineas
+        dx, dy = 0.0, 1.0
+        if g is not None:
+            q = g.interpolate(g.project(Point(x, y)))
+            d = math.dist((q.x, q.y), (x, y)) or 1.0
+            dx, dy = (x - q.x) / d, (y - q.y) / d
+        pl.texto("T-%02d  %s kVA  F-%s" % (j + 1, format(t["kva"], "g"), t["fase"]), x + 5.0 * dx, y + 5.0 * dy, 2.0, capa, rot=rot_de(g) if g is not None else 0.0)
+        filas.append(["T-%02d" % (j + 1), float(t["viv"]), float(t["fc"]), float(t.get("kva_al", 0.0)), float(t["dem"]), float(t["kva"]), float(100 * t["dem"] / t["kva"]), t["fase"],
+                      ((t.get("calle") or "COMERCIO") + ": " + _ubic(t))[:60]])
     return filas
 
 
@@ -1992,37 +2452,44 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
     for qx, qy in R["regmt"]:  # un registro por punto, aunque lo compartan dos tramos
         pl.linea([(qx - 0.8, qy - 0.8), (qx + 0.8, qy - 0.8), (qx + 0.8, qy + 0.8), (qx - 0.8, qy + 0.8)], "RE-REGISTRO-MT", True)
     lmt = R["lmt"]  # misma longitud que la memoria: la linea dibujada, con cruces y derivaciones
-    filas = _trafos(pl, E, Q, nodos, R)
+    filas = _trafos(pl, E, Q, nodos, R, segs=segs)
     xa, ya = nodos[R["acc"]]["xy"]
     pl.texto("ACOMETIDA EN MEDIA TENSION (punto de conexion por confirmar con CFE)", xa, ya - 6, 1.8, "RE-ACOMETIDA")
-    y = pl.tabla(x0, E["site"].bounds[3], filas, [20, 24, 22, 28, 30, 28, 24, 14, 62], "CUADRO", hf=5.5, ht=2.3)
+    y = pl.tabla(x0, E["site"].bounds[3], filas, [18, 30, 20, 26, 28, 26, 22, 14, 96], "CUADRO", hf=5.5, ht=2.3)
     caps = {}
     for t in R["tr"]:
         caps[t["kva"]] = caps.get(t["kva"], 0) + 1
     fr_ = [["RESUMEN DE MEDIA TENSION Y BALANCE DE FASES"], ["CONCEPTO", "VALOR"], ["Demanda total coincidente (kVA)", float(R["dem"])], ["Capacidad instalada (kVA)", float(sum(t["kva"] for t in R["tr"]))]]
     fr_ += [["Transformadores de %s kVA" % format(k, "g"), n] for k, n in sorted(caps.items())]
-    fr_ += [["Fase %s: carga (kVA) en %d transformadores" % (f, sum(1 for t in R["tr"] if t["fase"] == f)), float(R["fases"][f])] for f in "ABC"]
+    vln = Q["kv_mt"] / math.sqrt(3)
+    fr_ += [["Fase %s: carga (kVA) en %d transformadores monofasicos" % (f, sum(1 for t in R["tr"] if t["fase"] == f)), float(R["fases"][f])] for f in "ABC"]
+    fr_ += [["Fase %s: corriente (A) = carga / (%s kV / 1.732)" % (f, format(Q["kv_mt"], "g")), float(R["fases"][f] / vln)] for f in "ABC"]
     fr_ += [["Desbalance entre fases, (max - min) / promedio (%)", float(R["desb"])], ["Linea subterranea de media tension (m)", float(lmt)], ["Registros de media tension", len(R["regmt"])],
-            ["Transformadores sin conexion a la linea", int(R["mt_sin"])]]
+            ["Transformadores sin conexion a la linea", int(R["mt_sin"])], ["Lineas o equipos sobre propiedad privada", int(R["cruzan"])],
+            ["Registros, postes o transformadores dentro del arroyo", int(R.get("en_arroyo", 0))]]
     y = pl.tabla(x0, y - 12, fr_, [110, 45], "CUADRO")
-    pl.notas(x0, y - 14, "NOTAS (a cotejar con la factibilidad de CFE)", [
-        "1. Media tension subterranea 200 A, %s kV: conductor de aluminio XLP calibre 1/0 para 25 kV (NRF-024) en tubo PAD RD-19 de 51 mm." % format(Q["kv_mt"], "g"),
-        "2. Neutro: cable de acero recubierto de cobre (ACS) No. 9, 7 alambres, norma CFE E0000-33, enterrado en la zanja.",
-        "3. Transformador tipo pedestal monofasico, operacion en anillo, clase 25 kV, frente muerto, boquillas tipo pozo de 200 A con indicador de falla (CFE K0000-04),",
-        "   sobre base con registro de media tension tipo 3 en banqueta (CFE-BTMRMTB3).",
-        "4. Registros de media tension en banqueta tipo 3 (1.16 x 1.16 x 0.90 m) y tipo 4 (1.50 x 1.50 x 1.50 m).",
-        "5. Sistema de tierras con varillas Copperweld de 16 x 3000 mm; resistencia maxima de 10 ohms en estiaje y 5 ohms en lluvias.",
+    y = pl.tabla(x0, y - 12, [["SIMBOLOGIA"], ["TRAZO", "SIGNIFICADO"], ["Linea roja", "Linea subterranea de media tension (tronco, cruces y derivaciones)"],
+                              ["Cuadro con diagonal y etiqueta T-00", "Transformador pedestal: numero, capacidad y fase (F-A, F-B, F-C)"],
+                              ["Cuadro chico cian", "Registro de media tension en banqueta"], ["Texto rojo en el acceso", "Punto de acometida en media tension"]], [50, 105], "CUADRO", hf=5.5, ht=2.3)
+    pl.notas(x0, y - 14, "NOTAS (criterios de anteproyecto, a cotejar con la factibilidad y las normas de CFE)", [
+        "1. Sistema de media tension subterraneo de 200 A, 3 fases 4 hilos, %s kV entre fases (%s kV de fase a neutro); conductor de aluminio XLP calibre 1/0 en tubo PAD." % (format(Q["kv_mt"], "g"), format(Q["kv_mt"] / math.sqrt(3), ".1f")),
+        "2. Neutro corrido a lo largo de toda la red y aterrizado en cada transformador y en cada registro; calibre y material segun la norma de CFE (no se calcula en este anteproyecto).",
+        "3. Transformador de vivienda tipo pedestal monofasico, conectado entre una fase y el neutro, frente muerto, para operacion en anillo, sobre base con registro en banqueta.",
+        "4. " + _com_txt(Q, R),
+        "5. Puesta a tierra con electrodos en cada transformador; el valor de resistencia y el numero de electrodos se fijan con la medicion de resistividad del terreno (pendiente).",
         "6. La red es radial por la avenida con derivaciones a cada cerrada; el cierre en anillo requiere un segundo punto de alimentacion de CFE.",
-        "7. La linea corre por la banqueta y solo cruza el arroyo en los cruceros y frente a los transformadores del paramento opuesto; nunca pasa sobre un lote.",
-        "8. Cada transformador monofasico se conecta a la fase indicada (F-A, F-B, F-C); el reparto equilibra la carga entre las tres fases.",
-        "9. Capacidad de cada transformador: la menor de la serie que no rebasa el %d %% de carga con la demanda coincidente." % round(100 * Q["carga_trafo"])])
+        "7. La linea corre por la banqueta; cruza el arroyo solo en los cruceros, perpendicular a la calle y de registro a registro, y frente a los transformadores del paramento opuesto.",
+        "   Nunca pasa sobre un lote. Los registros van en banqueta, nunca en el arroyo.",
+        "8. Balance de fases: cada transformador monofasico se asigna a la fase menos cargada, del mayor al menor, y despues se intercambian mientras baje la diferencia entre fases.",
+        "9. Capacidad de cada transformador: la menor de la serie que no rebasa el %d %% de carga con la demanda coincidente." % round(100 * Q["carga_trafo"]),
+        "10. No incluye corto circuito, coordinacion de protecciones ni calculo del sistema de tierras: requieren los datos de la factibilidad de CFE."])
     pl.guardar(base + "_MT-01_media_tension")
     # --- baja tension y obra civil
     pl = Plano("BT-01", "RED DE BAJA TENSION, REGISTROS Y ACOMETIDAS", E, ent)
     for n, c in (("RE-BAJA-TENSION", 30), ("RE-TRANSFORMADOR", 6), ("RE-REGISTRO-BT", 3), ("RE-ACOMETIDA-BT", 9), ("CUADRO", 7)):
         pl.capa(n, c)
     pl.base()
-    _trafos(pl, E, Q, nodos, R)
+    _trafos(pl, E, Q, nodos, R, segs=segs)
     lbt = 0.0
     for b in R["bt"]:
         pl.linea(b["geom"].coords, "RE-BAJA-TENSION"); lbt += b["geom"].length
@@ -2032,22 +2499,30 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
         pl.linea([R["reg"][a_["reg"]], a_["f"]], "RE-ACOMETIDA-BT")
     cir = [b for b in R["bt"] if not b.get("liga")]
     ok = lambda b: b["dv"] <= Q["dv_max"] and b.get("imax", 0) <= b.get("cap", 1e9)
-    fc = [["CIRCUITOS DE BAJA TENSION 240/120 V"], ["CIRC.", "TRANSF.", "CALLE", "LOTES", "LONG. EQUIV. (m)", "CORRIENTE (A)", "CONDUCTOR", "CAIDA (%)", "ESTATUS"]]
+    fc = [["CIRCUITOS DE BAJA TENSION 240/120 V (caida de tension y capacidad de conduccion)"], ["CIRC.", "TRANSF.", "CALLE", "LOTES", "LONG. EQUIV. (m)", "CORRIENTE (A)", "CONDUCTOR", "CAIDA (%)", "ESTATUS"]]
     for i, b in enumerate(cir):
-        fc.append(["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"][:16], int(b["lotes"]), float(b["leq"]), float(b["amp"]), b["cable"], float(b["dv"]), "CUMPLE" if ok(b) else "REVISAR"])
+        fc.append(["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"][:24], float(b["lotes"]) if b.get("com") else int(b["lotes"]), float(b["leq"]), float(b["amp"]), b["cable"], float(b["dv"]), "CUMPLE" if ok(b) else "REVISAR"])
     fb = [["RESUMEN DE BAJA TENSION"], ["CONCEPTO", "VALOR"], ["Circuitos de baja tension (m)", float(lbt)], ["Caida de tension maxima (%)", float(max([b["dv"] for b in cir] or [0]))],
           ["Circuitos que rebasan %.1f %%" % Q["dv_max"], sum(1 for b in cir if b["dv"] > Q["dv_max"])], ["Registros de baja tension (cajas)", len(R["reg"])],
           ["Acometidas a lote", len(R["acom"])], ["Acometidas por registro: maximo real / permitido", "%d / %d" % (R["acom_reg_max"], Q["max_acom_reg"])],
-          ["Acometida mas larga (m); maximo permitido %s m" % format(Q["long_acom_max"], "g"), float(R["acom_long_max"])], ["Registros o acometidas fuera de limite", int(R["acom_fuera"])]]
+          ["Acometida mas larga (m); maximo permitido %s m" % format(Q["long_acom_max"], "g"), float(R["acom_long_max"])], ["Registros o acometidas fuera de limite", int(R["acom_fuera"])],
+          ["Lineas o equipos sobre propiedad privada", int(R["cruzan"])], ["Registros o transformadores dentro del arroyo", int(R.get("en_arroyo", 0))]]
     y = pl.tabla(x0, E["site"].bounds[3], fb, [110, 45], "CUADRO")
+    y = pl.tabla(x0, y - 12, [["SIMBOLOGIA"], ["TRAZO", "SIGNIFICADO"], ["Linea naranja", "Circuito de baja tension por banqueta, alimentador o cruce de calle"],
+                              ["Linea gris delgada", "Acometida del registro al frente del lote"], ["Cuadro chico verde", "Registro de baja tension en banqueta"],
+                              ["Cuadro con diagonal y etiqueta T-00", "Transformador pedestal: numero, capacidad y fase"]], [50, 105], "CUADRO", hf=5.5, ht=2.3)
     y = pl.notas(x0, y - 14, "NOTAS (a cotejar con la factibilidad de CFE)", [
         "1. Baja tension subterranea 240/120 V en tubo PAD RD-19 de 51 o 76 mm (normas CFE S1A a S4B segun el numero de ductos).",
         "2. Registros de baja tension tipo 1 (0.50 x 0.80 x 0.65 m, CFE-TN-RBTB-1) y tipo 2 (0.66 x 1.00 x 0.65 m, CFE-TN-RBTB-2) en banqueta, en el lindero entre dos lotes.",
         "3. Preparacion para acometida a cada lote con tubo de polietileno de alta densidad de 38 mm (1 1/2 pulg).",
         "4. Banco de ductos con cinta de advertencia a 300 mm y relleno compactado al 90 % (95 % bajo arroyo).",
-        "5. Caida de tension = 100 x 2 x I x (R cos fi + X sen fi) x Leq / V, con factor de potencia %.2f y reactancia de %.2f ohm/km." % (Q["fp"], Q["x_bt"]),
-        "6. Capacidad de conduccion de los conductores: NOM-001-SEDE-2012, tabla 310-15(b)(16), aluminio a 75 C."])
-    pl.tabla(x0, y - 6, fc, [18, 20, 34, 16, 32, 30, 40, 22, 24], "CUADRO", hf=4.6, ht=2.0)
+        "5. Caida de tension (%%) = 100 x 2 x I x (R cos fi + X sen fi) x Leq / 1000 / V, con factor de potencia %.2f y reactancia de %.2f ohm/km." % (Q["fp"], Q["x_bt"]),
+        "6. Capacidad de conduccion de los conductores: NOM-001-SEDE-2012, tabla 310-15(b)(16), aluminio a 75 C.",
+        "7. En el cuadro: LOTES = lotes del circuito; CORRIENTE = la del ramal mas cargado, con la que se calcula la caida; LONG. EQUIV. = la mitad del ramal mas el cruce de calle.",
+        "8. Una calle con menos de %d viviendas no lleva transformador propio: se alimenta del transformador vecino por la banqueta (alimentador completo mas media calle)." % int(Q["viv_min_trafo"]),
+        "9. " + _com_txt(Q, R),
+        "10. Neutro corrido en todos los circuitos, aterrizado en el transformador y en los registros de fin de circuito; el sistema de tierras no se calcula en este anteproyecto."])
+    pl.tabla(x0, y - 6, fc, [18, 20, 40, 16, 32, 30, 40, 22, 24], "CUADRO", hf=4.6, ht=2.0)
     pl.guardar(base + "_BT-01_baja_tension")
     # --- alumbrado
     pl = Plano("AL-01", "ALUMBRADO PUBLICO", E, ent)
@@ -2063,20 +2538,28 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
         x, y = R["tr"][j]["xy"]
         pl.linea([(x - 1.2, y - 1.2), (x + 1.2, y - 1.2), (x + 1.2, y + 1.2), (x - 1.2, y + 1.2)], "AL-MEDICION", True)
         pl.linea([(x - 1.2, y - 1.2), (x + 1.2, y + 1.2)], "AL-MEDICION"); pl.linea([(x - 1.2, y + 1.2), (x + 1.2, y - 1.2)], "AL-MEDICION")
-        pl.texto("MEDICION AL (T-%02d)" % (j + 1), x, y + 3.2, 1.6, "AL-MEDICION")
+        g = segs[R["tr"][j]["seg"]]["geom"]
+        q = g.interpolate(g.project(Point(x, y)))
+        d = math.dist((q.x, q.y), (x, y)) or 1.0
+        pl.texto("MEDICION AL (T-%02d)" % (j + 1), x + 5.0 * (x - q.x) / d, y + 5.0 * (y - q.y) / d, 2.0, "AL-MEDICION", rot=rot_de(g))
     nl = len(R["lum"])
     fa = [["RESUMEN DE ALUMBRADO PUBLICO"], ["CONCEPTO", "VALOR"], ["Luminarias LED de %d W en poste" % Q["w_lum"], nl], ["Separacion maxima de proyecto (m)", float(Q["sep_lum"])],
-          ["Separacion maxima real, con el poste en lindero (m)", float(R["sep_real"])], ["Circuitos de alumbrado y alimentadores (m)", float(lal)],
+          ["Distancia real maxima entre postes consecutivos (m)", float(R["sep_real"])], ["Circuitos de alumbrado y alimentadores (m)", float(lal)],
           ["Carga de alumbrado (kW)", float(nl * Q["w_lum"] / 1000)], ["Circuitos de alumbrado", len(R["al"])], ["Puntos de control y medicion", len({a_["tr"] for a_ in R["al"]})],
-          ["Caida de tension maxima (%)", float(max([a_["dv"] for a_ in R["al"]] or [0]))]]
+          ["Caida de tension maxima (%)", float(max([a_["dv"] for a_ in R["al"]] or [0]))],
+          ["Postes dentro del arroyo de la calle", sum(1 for q in R["lum"] if E["arroyo"].buffer(-0.05).contains(Point(q)))]]
     per = R.get("lum_calle", {})  # el desglose por calle sale del mismo conteo que el total
     y = pl.tabla(x0, E["site"].bounds[3], fa, [110, 45], "CUADRO")
+    y = pl.tabla(x0, y - 12, [["SIMBOLOGIA"], ["TRAZO", "SIGNIFICADO"], ["Circulo con cruz", "Poste con luminaria LED"], ["Linea naranja", "Circuito de alumbrado por banqueta, alimentador o cruce de calle"],
+                              ["Cuadro con cruz y texto MEDICION AL", "Murete de control y medicion junto al transformador que alimenta el circuito"]], [50, 105], "CUADRO", hf=5.5, ht=2.3)
     y = pl.notas(x0, y - 14, "NOTAS (a cotejar con el municipio)", [
         "1. Luminaria LED de %d W, %d V (2 fases), en brazo metalico de 1.50 m sobre poste metalico conico circular de 7 m, con dado de concreto de 40 x 40 x 80 cm." % (Q["w_lum"], Q["v_al"]),
         "2. Linea de alumbrado subterranea con conductor de aluminio XLP 2F+1N en tubo PAD RD-19; registros de alumbrado de 40 x 40 x 60 cm con tapa galvanizada.",
         "3. Control y medicion en murete junto al transformador que alimenta cada circuito: base para medidor, interruptor termomagnetico, contactor y fotocelda en gabinete NEMA 3R.",
-        "4. Los postes van en el lindero entre dos lotes, nunca frente a un lote; donde no hay lotes (area verde o costado de lote) se conserva el espaciamiento.",
-        "5. La carga de cada circuito esta sumada a la demanda de su transformador (ver cuadro de transformadores en MT-01)."]) + 6
+        "4. Los postes van en banqueta, en el lindero entre dos lotes, nunca frente a un lote ni dentro del arroyo; donde no hay lotes (area verde o costado de lote) se conserva el espaciamiento.",
+        "5. La distancia real entre postes consecutivos no pasa de %s m; un poste de esquina sirve a las dos calles y no se duplica. El retorno lleva su poste en la banqueta del fondo." % format(Q["sep_lum"], "g"),
+        "6. La carga de cada circuito esta sumada a la demanda de su transformador (ver cuadro de transformadores en MT-01).",
+        "7. El estudio fotometrico (niveles de iluminacion y uniformidad) no se incluye: la separacion de postes es un criterio de proyecto."]) + 6
     fl = [["CIRCUITOS DE ALUMBRADO %d V" % Q["v_al"]], ["CIRC.", "CALLE", "TRANSF.", "LUMIN.", "ALIMENT. (m)", "CORRIENTE (A)", "CONDUCTOR", "CAIDA (%)", "ESTATUS"]]
     for i, a_ in enumerate(R["al"]):
         fl.append(["AL-%02d" % (i + 1), a_["calle"][:16], "T-%02d" % (a_["tr"] + 1), int(a_["n"]), float(a_["l0"]), float(a_["amp"]), a_["cable"], float(a_["dv"]),
@@ -2088,7 +2571,9 @@ def planos_re(E, ent, base, Q, nodos, segs, R):
                 fases={k: round(v, 2) for k, v in R["fases"].items()}, desbalance=R["desb"], bt=lbt, registros=len(R["reg"]), acom_reg_max=R["acom_reg_max"],
                 acom_long_max=R["acom_long_max"], acom_fuera=int(R["acom_fuera"]), cruzan_lotes=int(R["cruzan"]), dv_max=max([b["dv"] for b in cir] or [0]),
                 dv_fuera=sum(1 for b in cir if not ok(b)), al_circuitos=len(R["al"]), al_dv_max=max([a_["dv"] for a_ in R["al"]] or [0]),
-                al_fuera=sum(1 for a_ in R["al"] if a_["dv"] > Q["dv_al_max"] or a_["amp"] > a_["cap"]), en_banqueta=sum(1 for t in R["tr"] if not t["verde"] and not t.get("com")))
+                al_fuera=sum(1 for a_ in R["al"] if a_["dv"] > Q["dv_al_max"] or a_["amp"] > a_["cap"]), en_banqueta=sum(1 for t in R["tr"] if not t["verde"] and not t.get("com")),
+                sep_real=R["sep_real"], en_arroyo=int(R.get("en_arroyo", 0)), comercio="trifasico" if R.get("tri") else "monofasico", comercio_en_bt=len(R.get("com_bt", [])),
+                viviendas_colgadas=int(sum(t.get("colgadas", 0) for t in R["tr"])), trafo_carga_min=min([100 * t["dem"] / t["kva"] for t in R["tr"]] or [0]))
 
 
 # ------------------------------------------------------------------ escurrimientos y areas de cesion
@@ -2358,7 +2843,7 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
           ("Presion minima admisible", Q["pres_min"], "mca", "MAPAS CONAGUA", True),
           ("Presion maxima admisible", Q["pres_max"], "mca", "MAPAS CONAGUA", True),
           ("Demanda electrica por vivienda", Q["kva_viv"], "kVA", "Supuesto: no viene en los planos de referencia; confirmar con CFE", True),
-          ("Capacidad del transformador", Q["kva_trafo"], "kVA", "Pedestal monofasico 100 kVA, clase 25 kV, CFE K0000-04", True),
+          ("Capacidad del transformador", Q["kva_trafo"], "kVA", "Capacidad maxima de la serie de transformadores monofasicos (la serie esta en la hoja ELECTRICO, columna O); se elige la menor que cumple", True),
           ("Carga maxima del transformador", Q["carga_trafo"], "fraccion", "", True),
           ("Potencia por luminaria", Q["w_lum"], "W", "LED 60 W 220 V en poste conico de 7 m", True),
           ("Colchon minimo sobre la tuberia sanitaria", Q["colchon"], "m", "", True),
@@ -2556,7 +3041,11 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
           ("Caida de tension maxima en alumbrado", QE["dv_al_max"], "%", "Supuesto de proyecto; confirmar con el municipio"),
           ("Tension de media tension entre fases", QE["kv_mt"], "kV", "A confirmar con la factibilidad de CFE"),
           ("Resistencia del conductor de media tension", QE["r_mt"], "ohm/km", "Aluminio XLP 1/0; valor tipico, confirmar con la ficha del fabricante"),
-          ("Reactancia del conductor de media tension", QE["x_mt"], "ohm/km", "Valor tipico, confirmar con la ficha del fabricante")]
+          ("Reactancia del conductor de media tension", QE["x_mt"], "ohm/km", "Valor tipico, confirmar con la ficha del fabricante"),
+          ("Sistema del comercio (monofasico o trifasico)", "trifasico" if R.get("tri") else "monofasico", "", "Parametro com_sistema; se cambia en el archivo de parametros y se vuelve a correr. " + _com_txt(QE, R)),
+          ("Comercio alimentado en baja tension hasta", QE["com_kva_bt"], "kVA", "Supuesto de proyecto (com_kva_bt): con mas demanda lleva transformador propio; confirmar con CFE"),
+          ("Viviendas minimas para transformador propio en una calle", QE["viv_min_trafo"], "viv", "Supuesto de proyecto (viv_min_trafo): con menos, la calle se alimenta del transformador vecino si cumple caida y cargabilidad"),
+          ("Distancia maxima entre postes de alumbrado", QE["sep_lum"], "m", "Regla del proyecto (sep_lum): distancia real entre postes consecutivos; se respeta aunque salgan mas luminarias")]
     for i, f_ in enumerate(pe):
         pon(we, 5 + i, 14, f_, azul=(1,))
     FP, XB, VB, MAXA, LACO, VAL, DVAL, KVMT = ("ELECTRICO!$O$%d" % r for r in range(5, 13))
@@ -2565,8 +3054,13 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
     rk = 5 + len(pe) + 1
     pon(we, rk, 14, ["Capacidades de transformador (de menor a mayor)", "kVA", "", "Se elige la menor que cumple la carga maxima (PARAMETROS!B19); PARAMETROS!B18 es la capacidad maxima admitida"], negr=True)
     for i, k_ in enumerate(caps):
-        pon(we, rk + 1 + i, 14, ["Capacidad %d" % (i + 1), k_, "kVA", "Transformador pedestal monofasico, CFE K0000-04 (hasta 100 kVA)"], azul=(1,))
-    rc = rk + len(caps) + 2
+        pon(we, rk + 1 + i, 14, ["Capacidad %d" % (i + 1), k_, "kVA", "Serie de transformador pedestal monofasico; supuesto a cotejar con la especificacion CFE K0000-04"], azul=(1,))
+    caps3 = sorted(float(k_) for k_ in QE["kvas_trafo_3f"])
+    r3 = rk + len(caps) + 2
+    pon(we, r3, 14, ["Capacidades de transformador trifasico para comercio (de menor a mayor)", "kVA", "", "Solo se usa si el sistema del comercio es trifasico"], negr=True)
+    for i, k_ in enumerate(caps3):
+        pon(we, r3 + 1 + i, 14, ["Capacidad trifasica %d" % (i + 1), k_, "kVA", "Serie de transformador pedestal trifasico; supuesto sin fuente verificada, cotejar con la especificacion de CFE"], azul=(1,))
+    rc = r3 + len(caps3) + 2
     pon(we, rc, 14, ["Factor de coincidencia: viviendas desde", "Factor", "", QE["coinc_fuente"]], negr=True)
     co = sorted(QE["coinc"])
     for i, (n0, f_) in enumerate(co):
@@ -2582,23 +3076,26 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
     ue = 4 + ntr
     rb = ue + 3  # balance de fases
     rs = rb + 7  # resumen
-    ra = rs + 12  # circuitos de alumbrado
+    ra = rs + 15  # circuitos de alumbrado
     a1, a2 = ra + 1, ra + max(len(R["al"]), 1)
     capf = "%.10g" % caps[-1]
     for k_ in reversed(range(len(caps) - 1)):
         capf = "IF(E{r}<=$O$%d*PARAMETROS!$B$19,$O$%d,%s)" % (rk + 1 + k_, rk + 1 + k_, capf)
+    capf3 = "$O$%d" % (r3 + len(caps3))
+    for k_ in reversed(range(len(caps3) - 1)):
+        capf3 = "IF(E{r}<=$O$%d*PARAMETROS!$B$19,$O$%d,%s)" % (r3 + 1 + k_, r3 + 1 + k_, capf3)
     for j, t in enumerate(R["tr"]):
         k = 5 + j
         fila(we, k, ["T-%02d" % (j + 1), round(t["viv"], 2), 1 if t.get("com") else "=LOOKUP(B%d,%s,%s)" % (k, CN, CF),
                      "=ROUND(SUMIF($C$%d:$C$%d,A%d,$D$%d:$D$%d)*PARAMETROS!$B$20/1000/%s,2)" % (a1, a2, k, a1, a2, FP), "=ROUND(B%d*PARAMETROS!$B$17*C%d+D%d,2)" % (k, k, k),
-                     "=MIN(%s,PARAMETROS!$B$18)" % capf.replace("{r}", str(k)), "=ROUND(E%d/F%d*100,2)" % (k, k), t["fase"], t.get("calle") or "comercio",
-                     "area verde" if t["verde"] else ("lote comercial" if t.get("com") else "banqueta, entre dos lotes"), '=IF(G%d<=PARAMETROS!$B$19*100,"CUMPLE","REVISAR")' % k,
-                     "=ROUND(E%d/(%s/SQRT(3)),2)" % (k, KVMT)], azul=(7,))
+                     ("=" + capf3.replace("{r}", str(k))) if t.get("tri") else "=MIN(%s,PARAMETROS!$B$18)" % capf.replace("{r}", str(k)), "=ROUND(E%d/F%d*100,2)" % (k, k), t["fase"], t.get("calle") or "comercio",
+                     "banqueta junto a area verde" if t["verde"] else ("banqueta, lindero del lote comercial" if t.get("com") else "banqueta, entre dos lotes"), '=IF(G%d<=PARAMETROS!$B$19*100,"CUMPLE","REVISAR")' % k,
+                     '=ROUND(IF(H%d="ABC",E%d/(SQRT(3)*%s),E%d/(%s/SQRT(3))),2)' % (k, k, KVMT, k, KVMT)], azul=(7,))
     fila(we, ue + 1, ["TOTAL", "=ROUND(SUM(B5:B%d),2)" % ue, "", "=ROUND(SUM(D5:D%d),2)" % ue, "=ROUND(SUM(E5:E%d),2)" % ue, "=ROUND(SUM(F5:F%d),2)" % ue, "=ROUND(E%d/F%d*100,2)" % (ue + 1, ue + 1)], negr=True)
-    enc(we, rb, ["Fase", "Transformadores", "Carga (kVA)", "Corriente en media tension (A)", "Respecto al promedio (%)"])
+    enc(we, rb, ["Fase", "Transformadores monofasicos", "Carga (kVA)", "Corriente en media tension (A) = carga / (kV / 1.732)", "Respecto al promedio (%)"])
     for i, f_ in enumerate("ABC"):
         k = rb + 1 + i
-        fila(we, k, [f_, '=COUNTIF($H$5:$H$%d,A%d)' % (ue, k), '=ROUND(SUMIF($H$5:$H$%d,A%d,$E$5:$E$%d),2)' % (ue, k, ue), "=ROUND(C%d/(%s/SQRT(3)),2)" % (k, KVMT),
+        fila(we, k, [f_, '=COUNTIF($H$5:$H$%d,A%d)' % (ue, k), '=ROUND(SUMIF($H$5:$H$%d,A%d,$E$5:$E$%d)+SUMIF($H$5:$H$%d,"ABC",$E$5:$E$%d)/3,2)' % (ue, k, ue, ue, ue), "=ROUND(C%d/(%s/SQRT(3)),2)" % (k, KVMT),
                      "=ROUND(C%d/AVERAGE($C$%d:$C$%d)*100,2)" % (k, rb + 1, rb + 3)])
     fila(we, rb + 4, ["Desbalance entre fases, (max - min) / promedio", "", "=ROUND((MAX(C%d:C%d)-MIN(C%d:C%d))/AVERAGE(C%d:C%d)*100,2)" % ((rb + 1, rb + 3) * 3), "%"], negr=True)
     fila(we, rs, ["RESUMEN", "Valor", "Unidad", "Limite", "Estatus"], negr=True)
@@ -2610,6 +3107,9 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
     fila(we, rs + 8, ["Acometidas en el registro mas cargado", int(R["acom_reg_max"]), "pieza", "=%s" % MAXA, '=IF(B%d<=D%d,"CUMPLE","REVISAR")' % (rs + 8, rs + 8)])
     fila(we, rs + 9, ["Acometida mas larga", round(R["acom_long_max"], 2), "m", "=%s" % LACO, '=IF(B%d<=D%d,"CUMPLE","REVISAR")' % (rs + 9, rs + 9)])
     fila(we, rs + 10, ["Transformadores sin conexion a la linea de media tension", int(R["mt_sin"]), "pieza", 0, '=IF(B%d<=D%d,"CUMPLE","REVISAR")' % (rs + 10, rs + 10)])
+    fila(we, rs + 11, ["Lineas o equipos sobre propiedad privada", int(R["cruzan"]), "pieza", 0, '=IF(B%d<=D%d,"CUMPLE","REVISAR")' % (rs + 11, rs + 11)])
+    fila(we, rs + 12, ["Registros, postes o transformadores dentro del arroyo", int(R.get("en_arroyo", 0)), "pieza", 0, '=IF(B%d<=D%d,"CUMPLE","REVISAR")' % (rs + 12, rs + 12)])
+    fila(we, rs + 13, ["Distancia real maxima entre postes consecutivos", round(R["sep_real"], 2), "m", "=$O$%d" % (4 + len(pe)), '=IF(B%d<=D%d,"CUMPLE","REVISAR")' % (rs + 13, rs + 13)])
     enc(we, ra, ["Circuito de alumbrado", "Calle", "Transformador que lo alimenta", "Luminarias", "Alimentador hasta el circuito (m)", "Momento del ramal mas cargado (luminaria x m)",
                  "Corriente (A)", "Conductor", "Resistencia (ohm/km)", "Capacidad del conductor (A)", "Caida de tension (%)", "Estatus"])
     for i, c_ in enumerate(R["al"]):
@@ -2627,13 +3127,15 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
     cirs = [b for b in R["bt"] if not b.get("liga")]
     for i, b in enumerate(cirs):
         k = 5 + i
-        fila(wt, k, ["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"], b["lotes"], b.get("nram", b["lotes"]), "=LOOKUP(E%d,%s,%s)" % (k, CN, CF), round(b["leq"], 2),
+        fila(wt, k, ["BT-%02d" % (i + 1), "T-%02d" % (b["tr"] + 1), b["calle"], b["lotes"], b.get("nram", b["lotes"]), 1 if b.get("com") else "=LOOKUP(E%d,%s,%s)" % (k, CN, CF), round(b["leq"], 2),
                      "=ROUND(E%d*PARAMETROS!$B$17*F%d*1000/%s,2)" % (k, k, VB), b["cable"], b["r"], "=ROUND(100*2*H%d*(J%d*%s+%s*%s)*G%d/1000/%s,2)" % (k, k, FP, XB, SEN, k, VB), Q["dv_max"],
                      '=IF(AND(K%d<=L%d,O%d<=P%d),"CUMPLE","REVISAR")' % (k, k, k, k), b.get("nmax", b["lotes"]),
-                     "=ROUND(N%d*PARAMETROS!$B$17*LOOKUP(N%d,%s,%s)*1000/%s,2)" % (k, k, CN, CF, VB), b.get("cap", 0.0) if b.get("cap", 1e9) < 1e8 else ""], azul=(9, 11, 15))
+                     ("=ROUND(N%d*PARAMETROS!$B$17*1000/%s,2)" % (k, VB)) if b.get("com") else "=ROUND(N%d*PARAMETROS!$B$17*LOOKUP(N%d,%s,%s)*1000/%s,2)" % (k, k, CN, CF, VB), b.get("cap", 0.0) if b.get("cap", 1e9) < 1e8 else ""], azul=(9, 11, 15))
     ub = 5 + len(cirs)
     fila(wt, ub + 1, ["Factor de potencia, reactancia, tension y tabla de coincidencia: hoja ELECTRICO, columnas N a Q (en azul)."])
     fila(wt, ub + 2, ["Capacidad de conduccion: " + NOM_AMP])
+    fila(wt, ub + 3, ["Columna E: lotes (o viviendas equivalentes de comercio) con cuya corriente se calcula la caida. En una calle alimentada desde el transformador vecino se toma la calle completa y la longitud incluye el alimentador."])
+    fila(wt, ub + 4, [_com_txt(QE, R)])
     # --- terracerias por estacion a cada 20 m: mismas cuentas que la funcion terracerias() (plano N-R-01 y memoria en Word)
     TE = terracerias(E["vias"], E["P"], Q)
     pav = TE["pav"]

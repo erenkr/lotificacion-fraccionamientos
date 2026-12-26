@@ -10,7 +10,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 import shapely
 from shapely.geometry import Polygon, LineString, Point, MultiPoint
-from shapely.ops import unary_union, polygonize, substring
+from shapely.ops import unary_union, polygonize, substring, linemerge
 from shapely.strtree import STRtree
 from shapely.prepared import prep
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,6 +51,8 @@ DEF = {
     "pend_max_local": 10.0, "organico": 0.6, "semilla": 1, "variantes_organico": 4, "fases": 3,
     "acceso": None, "capa_poligono": None, "capa_curvas": None, "capa_cotas": None, "celda": None,
     "capa_restriccion": "ARROYO|CAUCE|RESTRIC|SERVID|FEDERAL", "franja_restriccion": 10.0, "cauce_semiancho": 10.0, "frente_retorno_factor": 1.25,
+    # criterios de depuracion final (no son articulos de reglamento: se ajustan por proyecto)
+    "lote_area_max_factor": 2.25, "lote_excedente_a_cesion": True, "lote_fondo_max": 30.0, "cesion_min_poligono": 60.0,
 }
 
 
@@ -855,6 +857,12 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
     if islas:
         arroyo = arroyo.difference(unary_union(islas))
     lotes, resid, vial, MH, n_rec = lotes_de(vias, manzanas, set(acd_i))
+    # paramento de la calle (engrosado unos cm) para medir el frente real de cada lote, y tope de superficie de lote
+    calle = unary_union([v["geom"].buffer(v["R"] / 2) for v in vias] + [Point(c).buffer(rr, 32) for c in finales]
+                        + ([Point(red["glorieta"][0]).buffer(red["glorieta"][1] + VL["banqueta"], 48)] if red.get("glorieta") else []))
+    vpar = vial.intersection(calle.buffer(re_ + 1.0)).buffer(0.12)
+    nomL = L["frente"] * L["fondo"]
+    amax_l = max(P["lote_area_max_factor"] * nomL, 2 * L["area_min"])
     # los 10 m despues de la ribera son area de cesion (no se construye, pero cuenta)
     acd += [g for g in polis(zr.difference(fed).difference(vial).buffer(-0.02).buffer(0.02)) if g.area > 2.0]
     acd += [g for g in polis(bandas) if g.area > 5.0]
@@ -1043,10 +1051,17 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
 
         def colocar(g):
             g = g.buffer(0)
-            f_ = g.boundary.intersection(vb).length
-            if L["area_min"] <= g.area <= 4 * nom_ and f_ >= L["frente_min"]:
-                rp = g.representative_point()
-                lotes.append(dict(geom=g, frente=f_, via=-1, abanico=False, area=g.area, cota=float(campo.z(rp.x, rp.y))))
+            f_, fl_ = frente_real(g, vpar) if g.geom_type == "Polygon" else (0.0, None)
+            if L["area_min"] <= g.area <= 4 * nom_ and g.boundary.intersection(vb).length >= L["frente_min"]:
+                pz = [(g, f_)] if (g.area <= amax_l or fl_ is None) else None
+                if pz is None and f_ >= 2 * L["frente_min"] and fl_.length <= 1.15 * f_:  # pieza grande con frente: sale en varios lotes, no en uno de mas
+                    for k in range(min(int(f_ // L["frente_min"]), int(g.area // L["area_min"]), max(2, int(round(g.area / nom_)))), 1, -1):
+                        pz = partir_por_frente(g, fl_, k, vpar, L)
+                        if pz:
+                            break
+                for q, fq in pz or [(g, f_)]:  # si no se pudo partir entra entera; la depuracion final la recorta o la reporta
+                    rp = q.representative_point()
+                    lotes.append(dict(geom=q, frente=fq, via=-1, abanico=False, area=q.area, cota=float(campo.z(rp.x, rp.y))))
                 return True
             best, bl = None, 0.5
             for j, l in enumerate(lotes):
@@ -1170,13 +1185,177 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
             if g is not l["geom"]:
                 g = max(polis(g.buffer(0)), key=lambda q: q.area, default=l["geom"])
                 l["geom"], l["area"] = g, g.area
-    vbf = vial.buffer(0.6)
-    cuerdas = []
+    # --- depuracion final: frente real (cuerda sobre el paramento), lotes bajo el frente minimo, lotes de mas y pedacitos de cesion
+    n_fus, n_part, n_cch, n_cch_q, n_reub, n_rec_g = 0, 0, 0, 0, 0, 0
+
+    def unir(g1, g2, r_=0.06):
+        u = max(polis(unary_union([g1.buffer(r_), g2.buffer(r_)]).buffer(-r_)) or polis(unary_union([g1, g2]).buffer(0)) or [g1], key=lambda q: q.area)
+        return Polygon(u.exterior) if u.interiors and sum(Polygon(x).area for x in u.interiors) < 2 else u
+
     for l in lotes:
-        if l.get("abanico"):
-            fl_ = max(lineas(l["geom"].boundary.intersection(vbf)), key=lambda q: q.length, default=None)
-            if fl_ is not None:
-                cuerdas.append(math.dist(fl_.coords[0], fl_.coords[-1]))
+        l["frente"], l["_fl"] = frente_real(l["geom"], vpar)
+    for _ in range(3):  # el lote que no alcanza el frente minimo se fusiona con el vecino con el que comparte mas lindero
+        bajos = [i for i, l in enumerate(lotes) if l["frente"] < L["frente_min"] - 0.01]
+        if not bajos:
+            break
+        fuera_, tq = set(), STRtree([l["geom"] for l in lotes])
+        for i in bajos:
+            if i in fuera_:
+                continue
+            gb = lotes[i]["geom"].buffer(0.2)
+            vec = sorted(((gb.intersection(lotes[int(j)]["geom"].boundary).length, int(j)) for j in tq.query(gb) if int(j) != i and int(j) not in fuera_), reverse=True)
+            for ln, j in vec:
+                if ln < 2.0:
+                    break
+                u = unir(lotes[i]["geom"], lotes[j]["geom"])
+                f_, fl_ = frente_real(u, vpar)
+                if f_ >= L["frente_min"] - 0.01 and u.area >= lotes[j]["area"] + 0.9 * lotes[i]["area"]:
+                    lotes[j].update(geom=u, area=u.area, frente=f_, _fl=fl_, abanico=bool(lotes[j].get("abanico") and lotes[i].get("abanico")))
+                    fuera_.add(i); n_fus += 1
+                    break
+        if not fuera_:
+            break
+        lotes = [l for i, l in enumerate(lotes) if i not in fuera_]
+    def sacar_lote(a_, lejos):
+        """Toma de un parque con frente a calle un lote nuevo de superficie a_, pegado a una hilera de lotes; devuelve (k, lote, resto) o None."""
+        ULx = unary_union([l["geom"] for l in lotes]).buffer(0.3)
+        prot_ = unary_union([bandas, franja, zr.difference(fed)] + [x.buffer(1.5) for x in franja_lin] + list(ptar) + list(inu)).buffer(0.5)
+        for k in sorted(range(len(acd)), key=lambda k: -acd[k].area):
+            g = acd[k]
+            if g.geom_type != "Polygon" or g.area < a_ + max(P["cesion_min_poligono"], 30.0) or g.distance(lejos) < 1.0:
+                continue
+            for p_, r_ in (cortar_area(g, a_), cortar_area(g, g.area - a_)[::-1]):
+                if p_.geom_type != "Polygon" or r_.geom_type != "Polygon" or p_.area < 0.6 * p_.minimum_rotated_rectangle.area:
+                    continue
+                f_, fl_ = frente_real(p_, vpar)
+                if f_ < L["frente_min"] or p_.buffer(0.3).intersection(ULx.boundary).length < 3.0 or p_.intersects(prot_):
+                    continue  # ni sobre senderos, franja de servicio o ribera
+                rp = p_.representative_point()
+                return k, dict(geom=p_, frente=f_, _fl=fl_, via=-1, abanico=False, area=p_.area, cota=float(campo.z(rp.x, rp.y))), r_
+        return None
+
+    for i in [i for i, l in enumerate(lotes) if l["frente"] < L["frente_min"] - 0.01]:
+        # sin frente y sin vecino con quien fusionarse: el lote pasa a cesion y la misma superficie sale de un parque como lote nuevo con frente a calle
+        if not (L["area_min"] <= lotes[i]["area"] <= amax_l):
+            continue
+        sl = sacar_lote(lotes[i]["area"], lotes[i]["geom"])
+        if sl:
+            acd[sl[0]] = sl[2]
+            acd.append(lotes[i]["geom"])
+            lotes[i] = sl[1]
+            n_reub += 1
+    nv_ = []
+    for l in lotes:  # el lote de mas con frente recto suficiente se parte en lotes validos con frente a la misma calle
+        pz = None
+        if l["area"] > amax_l and l["_fl"] is not None and not l.get("abanico") and l["_fl"].length <= 1.15 * l["frente"]:
+            for k in range(min(int(l["frente"] // L["frente_min"]), int(l["area"] // L["area_min"]), max(2, int(round(l["area"] / nomL)))), 1, -1):
+                pz = partir_por_frente(l["geom"], l["_fl"], k, vpar, L)
+                if pz:
+                    break
+        if pz:
+            n_part += 1
+            for q, f_ in pz:
+                rp = q.representative_point()
+                nv_.append(dict(l, geom=q, area=q.area, frente=f_, _fl=None, abanico=False, cota=float(campo.z(rp.x, rp.y))))
+        else:
+            nv_.append(l)
+    lotes = nv_
+    if P["lote_excedente_a_cesion"]:
+        # el lote de mas que no se puede partir cede su fondo excedente a la cesion colindante; la misma superficie sale de un parque como lote nuevo con frente a calle
+        for i in sorted(range(len(lotes)), key=lambda i: -lotes[i]["area"]):
+            l = lotes[i]
+            E_ = l["area"] - amax_l
+            if E_ < L["area_min"]:
+                break
+            g, hecho = l["geom"], False
+            for k in range(len(acd)):
+                if acd[k].distance(g) > 0.3 or g.buffer(0.3).intersection(acd[k].boundary).length < 3.0:
+                    continue
+                for p_, r_ in (cortar_area(g, E_), cortar_area(g, g.area - E_)[::-1]):
+                    if p_.geom_type != "Polygon" or r_.geom_type != "Polygon" or p_.buffer(0.3).intersection(acd[k].boundary).length < 3.0:
+                        continue
+                    f_, fl_ = frente_real(r_, vpar)
+                    if f_ < min(l["frente"], L["frente"]) - 0.01 or f_ < L["frente_min"]:
+                        continue
+                    sl = sacar_lote(p_.area, g)
+                    if not sl or sl[0] == k:
+                        continue
+                    acd[sl[0]] = sl[2]
+                    acd[k] = unir(acd[k], p_, 0.05)
+                    l.update(geom=r_, area=r_.area, frente=f_, _fl=fl_)
+                    lotes.append(sl[1])
+                    n_rec_g += 1; hecho = True
+                    break
+                if hecho:
+                    break
+    cmin_ = P["cesion_min_poligono"]
+    if cmin_ > 0 and acd:  # los poligonos de cesion que se tocan son uno solo
+        A0 = sum(g.area for g in acd)
+        acd_b = [g for g in polis(unary_union([x.buffer(0.03) for x in acd]).buffer(-0.03)) if g.area > 0.2]
+        if abs(A0 - sum(g.area for g in acd_b)) < 0.00002 * bruta:
+            acd = acd_b
+    if cmin_ > 0 and acd and lotes and any(g.area < cmin_ for g in acd):
+        # pedacitos de cesion aislados: se integran al lote vecino y la misma superficie se repone recortando un lote grande que colinde con un parque
+        A0 = sum(g.area for g in acd)
+        lot_b, cb_b = [dict(l) for l in lotes], list(cb)
+        chicos = [g for g in acd if g.area < cmin_]
+        acd_b = [g for g in acd if g.area >= cmin_]
+        queda_ = []
+        for g in chicos:
+            gb, best, bl = g.buffer(0.25), None, 1.0
+            for j, l in enumerate(lot_b):
+                if l["geom"].distance(g) < 0.25 and l["area"] + g.area <= amax_l:
+                    ln = gb.intersection(l["geom"].boundary).length
+                    if ln > bl:
+                        best, bl = j, ln
+            if best is None:
+                jc = max(range(len(cb_b)), key=lambda j: gb.intersection(cb_b[j].boundary).length, default=None)
+                if jc is not None and gb.intersection(cb_b[jc].boundary).length > 1.0:
+                    cb_b[jc] = unir(cb_b[jc], g, 0.13)  # colinda con comercio: se le integra
+                else:
+                    queda_.append(g)
+                continue
+            u = unir(lot_b[best]["geom"], g, 0.13)
+            lot_b[best].update(geom=u, area=u.area)
+        D = A0 - sum(g.area for g in acd_b) - sum(g.area for g in queda_)
+        hecho = D <= 0.5
+        if not hecho and acd_b:
+            tq = STRtree(acd_b)
+            for j in sorted(range(len(lot_b)), key=lambda j: -lot_b[j]["area"]):
+                l = lot_b[j]
+                if l["area"] - D < max(nomL, L["area_min"]):
+                    break
+                g = l["geom"]
+                for k in tq.query(g.buffer(0.3)):
+                    k = int(k)
+                    if g.buffer(0.3).intersection(acd_b[k].boundary).length < 3.0:
+                        continue
+                    for p_, r_ in (cortar_area(g, D), cortar_area(g, g.area - D)[::-1]):
+                        if p_.geom_type != "Polygon" or r_.geom_type != "Polygon" or p_.buffer(0.3).intersection(acd_b[k].boundary).length < 2.0:
+                            continue
+                        f_, _ = frente_real(r_, vpar)
+                        if f_ < max(L["frente_min"], min(l["frente"], L["frente"])) - 0.01:
+                            continue
+                        l.update(geom=r_, area=r_.area)
+                        acd_b[k] = unir(acd_b[k], p_, 0.05)
+                        hecho = True
+                        break
+                    if hecho:
+                        break
+                if hecho:
+                    break
+        if hecho and len(queda_) < len(chicos) and abs(A0 - sum(g.area for g in acd_b) - sum(g.area for g in queda_)) < 0.00005 * bruta:
+            n_cch, n_cch_q = len(chicos) - len(queda_), len(queda_)
+            acd, lotes, cb = acd_b + queda_, lot_b, cb_b
+        else:
+            n_cch_q = len(chicos)
+    acd = [q for g in acd for q in polis(g if g.is_valid else g.buffer(0))]
+    for l in lotes:
+        l["area"] = l["geom"].area
+        l["frente"], fl_ = frente_real(l["geom"], vpar)
+        l["fondo"] = fondo_real(l["geom"], fl_)
+        l.pop("_fl", None)
+    cuerdas = [l["frente"] for l in lotes if l.get("abanico")]
 
     cb = fundir(cb)
     a_isl = sum(g.area for g in islas)
@@ -1247,10 +1426,27 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
     if not zr.is_empty:
         cr = [v["id"] for v in vias if any(v["geom"].intersects(r) for r in restr)]
         obs.append("Franja de restriccion de %.1f m por lado: %d lotes recortados o eliminados; vialidades que la cruzan: %s." % (P["franja_restriccion"], n_rec, ", ".join(cr) or "ninguna"))
-    fr_ = [l["frente"] for l in lotes if l.get("frente", 0) > 0]
+    fr_ = [l["frente"] for l in lotes]
     if fr_:
-        obs.append("Frentes: lote tipo %.2f m (minimo %s %.2f m); frente menor del plano %.2f m; %d lotes bajo el minimo." % (
-            L["frente"], P["zona"], Z["frente"], min(fr_), sum(1 for f in fr_ if f < Z["frente"] - 0.01)))
+        bj_ = [l["num"] for l in lotes if l["frente"] < L["frente_min"] - 0.01]
+        obs.append("Frentes: lote tipo %.2f m (minimo %s %.2f m); frente menor del plano %.2f m, medido como cuerda sobre el paramento; %d lotes bajo el minimo%s." % (
+            L["frente"], P["zona"], Z["frente"], min(fr_), len(bj_), (": " + ", ".join(bj_[:12]) + (" y otros" if len(bj_) > 12 else "")) if bj_ else ""))
+    ch_ = [l["num"] for l in lotes if l["area"] < L["area_min"] - 0.01]
+    if ch_:
+        obs.append("Superficie: %d lotes bajo el minimo de %.0f m2 de %s: %s%s." % (len(ch_), L["area_min"], P["zona"], ", ".join(ch_[:12]), " y otros" if len(ch_) > 12 else ""))
+    if n_fus or n_part or n_reub:
+        obs.append("Depuracion de lotes: %d lotes sin frente minimo se fusionaron con su vecino, %d sin frente ni vecino se reubicaron con frente a calle (su sitio paso a cesion) y %d lotes mayores a %.0f m2 se partieron en lotes con frente propio." % (n_fus, n_reub, n_part, amax_l))
+    if n_rec_g:
+        obs.append("Lotes de mas sin frente para partirse: a %d se les recorto el fondo excedente, que paso a la cesion colindante; la misma superficie salio de un parque con frente a calle como %d lotes nuevos (la cesion no cambia)." % (n_rec_g, n_rec_g))
+    gr_ = sorted([l for l in lotes if l["area"] > amax_l + 1.0], key=lambda l: -l["area"])
+    if gr_:
+        obs.append("Lotes mayores a %.0f m2 (%.2f veces el lote tipo): %d; el mayor es %s con %.2f m2. Su frente no alcanza para partirlos en dos lotes de %.2f m (esquinas del remate de retorno o lotes irregulares): %s%s." % (
+            amax_l, P["lote_area_max_factor"], len(gr_), gr_[0]["num"], gr_[0]["area"], L["frente_min"], ", ".join(l["num"] for l in gr_[:12]), " y otros" if len(gr_) > 12 else ""))
+    fo_ = sorted([l for l in lotes if l.get("fondo", 0) > P["lote_fondo_max"]], key=lambda l: -l["fondo"])
+    if fo_:
+        obs.append("Lotes con fondo mayor a %.0f m: %d; el mayor es %s con %.2f m." % (P["lote_fondo_max"], len(fo_), fo_[0]["num"], fo_[0]["fondo"]))
+    if n_cch or n_cch_q:
+        obs.append("Cesion: %d poligonos menores a %.0f m2 se integraron al lote o comercio vecino y su superficie se repuso junto a un parque (la cesion no cambia); %d quedaron sin integrar." % (n_cch, cmin_, n_cch_q))
     if cuerdas:
         obs.append("Lotes en retorno: %d, cuerda de acceso vehicular minima %.2f m y media %.2f m (se pide al menos el frente minimo de %.2f m)." % (
             len(cuerdas), min(cuerdas), float(np.mean(cuerdas)), Z["frente"]))
@@ -1405,6 +1601,81 @@ def rasantes(S):
                 v["id"], v["jer"], "corte" if v["h_corte"] >= v["h_relleno"] else "terraplen", hmx, P["talud"], hmx * P["talud"]))
         if v["long"] > 30 and v["ras_min"] < P["pend_min"]:
             S["obs"].append("%s: tramo de rasante con pendiente menor a %.1f %%; revisar escurrimiento pluvial." % (v["id"], P["pend_min"]))
+
+
+def frente_real(g, vb):
+    """Frente real de un lote: cuerda (recta entre extremos) del tramo continuo mas largo de su lindero sobre el paramento de la calle.
+    vb es la vialidad engrosada unos centimetros. Devuelve (cuerda, tramo)."""
+    ls = [q for q in lineas(g.boundary.intersection(vb)) if q.length > 0.05]
+    if not ls:
+        return 0.0, None
+    if len(ls) > 1:
+        ls = lineas(linemerge(ls))
+
+    def cu(q):
+        c = np.array(q.coords)
+        return float(np.linalg.norm(c - c[0], axis=1).max())
+    fl = max(ls, key=cu)
+    return cu(fl), fl
+
+
+def fondo_real(g, fl):
+    """Fondo del lote: distancia mayor de sus vertices a la recta de su frente."""
+    if fl is None:
+        return 0.0
+    c = np.array(fl.coords)
+    j = int(np.linalg.norm(c - c[0], axis=1).argmax())
+    u = c[j] - c[0]
+    u = u / (np.linalg.norm(u) + 1e-12)
+    d = np.array(g.exterior.coords) - c[0]
+    return float(np.abs(d[:, 0] * u[1] - d[:, 1] * u[0]).max())
+
+
+def partir_por_frente(g, fl, k, vb, L):
+    """Parte un lote en k lotes con cortes perpendiculares a la cuerda de su frente; None si alguno queda sin frente, sin superficie o en cuña."""
+    c = np.array(fl.coords)
+    j = int(np.linalg.norm(c - c[0], axis=1).argmax())
+    a, b = c[0], c[j]
+    d = float(np.linalg.norm(b - a))
+    u = (b - a) / (d + 1e-12)
+    n, W = np.array([-u[1], u[0]]), 4 * max(L["fondo"], 30.0)
+    cut = [LineString([a + u * (i * d / k) - n * W, a + u * (i * d / k) + n * W]) for i in range(1, k)]
+    pz = [q for q in polygonize(unary_union([g.boundary] + cut)) if g.buffer(0.01).contains(q.representative_point())]
+    if len(pz) != k:
+        return None
+    out = []
+    for q in pz:
+        f_, _ = frente_real(q, vb)
+        if q.area < L["area_min"] or f_ < L["frente_min"] - 0.01 or q.area < 0.7 * q.minimum_rotated_rectangle.area:
+            return None
+        out.append((q, f_))
+    return out
+
+
+def registrar_salidas(S, salidas):
+    """Salidas marcadas por el usuario en el DXF (SALIDA 1 = ingreso principal). Las demas se registran, se dibujan y se reportan;
+    no se liga sola una segunda salida a la red vial: eso cambia el trazo y lo decide el proyectista."""
+    site, out = S["site"], []
+    calle = unary_union([v["geom"].buffer(v["R"] / 2) for v in S["vias"]]) if S["vias"] else Polygon()
+    n1 = min(salidas) if salidas else None
+    for n, xy in sorted(salidas.items()):
+        p = site.exterior.interpolate(site.exterior.project(Point(xy)))
+        if n == n1:
+            out.append(dict(numero=n, x=round(S["acceso"][0], 3), y=round(S["acceso"][1], 3), principal=True, dist_vialidad=0.0, via=None))
+            continue
+        d = float(calle.distance(p)) if not calle.is_empty else None
+        v = min(S["vias"], key=lambda v: v["geom"].distance(p))["id"] if S["vias"] else None
+        out.append(dict(numero=n, x=round(p.x, 3), y=round(p.y, 3), principal=False, dist_vialidad=None if d is None else round(d, 2), via=v))
+        if Point(xy).distance(p) > 5.0:
+            S["obs"].append("SALIDA %d: la marca esta a %.1f m del lindero; se llevo al punto mas cercano del poligono." % (n, Point(xy).distance(p)))
+        if d is not None and d < 1.0:
+            S["obs"].append("SALIDA %d: marcada en el DXF y registrada; la vialidad %s ya llega al lindero en ese punto. El ingreso principal sigue siendo SALIDA %d." % (n, v, n1))
+        else:
+            S["obs"].append("SALIDA %d: marcada en el DXF y registrada (se dibuja en el plano), pero el trazo no la liga sola: queda a %s m de la vialidad mas cercana (%s). "
+                            "Hay que definir el tramo de liga y su efecto en lotes y cesion; el ingreso principal y su eje vial unico siguen en SALIDA %d." % (
+                                n, "%.1f" % d if d is not None else "?", v, n1))
+    S["salidas"] = out
+    return out
 
 
 def cortar_area(poly, a):
@@ -1616,6 +1887,12 @@ def escribir_dxf(S, ent, ruta):
         msp.add_circle(c_, max(rg - S["P"]["local"]["arroyo"], 2.0), dxfattribs={"layer": "GLORIETA"})
     for g in S["resid"]:
         pol(g, "RESIDUAL")
+    if S.get("salidas"):
+        doc.layers.add("SALIDAS", color=1)
+        for q in S["salidas"]:
+            msp.add_circle((q["x"], q["y"]), 3.0, dxfattribs={"layer": "SALIDAS"})
+            msp.add_point((q["x"], q["y"]), dxfattribs={"layer": "SALIDAS"})
+            txt("SALIDA %d%s" % (q["numero"], " (INGRESO PRINCIPAL)" if q["principal"] else ""), q["x"], q["y"] + 5.0, 2.0, "SALIDAS")
     doc.saveas(ruta)
 
 
@@ -1703,6 +1980,11 @@ def escribir_png(S, ruta, cos=False):
         ax.plot(a[:, 0], a[:, 1], color="#f2e2c4", lw=1.2, ls=(0, (2, 2)), zorder=7)
     ax.plot(*site.exterior.xy, color="k", lw=1.6)
     ax.plot(*S["acceso"], marker="^", color="#b3261e", ms=13)
+    for q in S.get("salidas") or []:
+        if not q["principal"]:
+            ax.plot(q["x"], q["y"], marker="^", color="#1f5fa8", ms=12, zorder=9)
+        ax.annotate("SALIDA %d" % q["numero"], (q["x"], q["y"]), xytext=(6, 6), textcoords="offset points", fontsize=8, weight="bold",
+                    color="#b3261e" if q["principal"] else "#1f5fa8", zorder=9)
     b = r["bruta"]
     t2 = ("COS %.1f: desplante maximo %s m2 | CUS %.1f: construccion maxima %s m2 | area libre en lotes %s m2" % (
         Zn["cos"], format(round(Zn["cos"] * r["habitacional"], 2), ","), Zn["cus"], format(round(Zn["cus"] * r["habitacional"], 2), ","),
@@ -1903,6 +2185,7 @@ def main():
     if not corr:
         sys.exit("ERROR: ninguna traza fue viable con estos parametros.")
     S = max(corr, key=lambda s: s["puntaje"])
+    registrar_salidas(S, P.get("_salidas") or {})
     base = os.path.join(a.out, P["proyecto"].replace(" ", "_"))
     escribir_dxf(S, ent, base + "_lotificacion.dxf")
     escribir_png(S, base + "_lotificacion.png")
@@ -1913,6 +2196,7 @@ def main():
     est = {k: S[k] for k in ("site", "vias", "vial", "arroyo", "manzanas", "lotes", "acd", "cb", "inu", "ptar", "cc", "islas", "fed", "zr", "finales", "acceso", "res", "glorieta", "puentes")}
     est["P"] = {k: v for k, v in P.items()}
     est["amen"] = S.get("amen")
+    est["salidas"] = S.get("salidas") or []
     est["jerarq"] = JERARQ
     est["franja"] = S.get("franja_lin") or []
     cp_ = S["campo"]
@@ -1922,7 +2206,7 @@ def main():
     out = dict({k: (round(v, 2) if isinstance(v, float) else v) for k, v in r.items()},
                pct=dict(habitacional=round(100 * r["habitacional"] / b, 2), comercial=round(100 * r["comercial"] / b, 2), vialidad=round(100 * r["vialidad"] / b, 2),
                         cesion=round(100 * r["cesion"] / b, 2), restriccion=round(100 * r["restriccion"] / b, 2), residual=round(100 * r["residual"] / b, 2)),
-               observaciones=S["obs"],
+               salidas=S.get("salidas") or [], observaciones=S["obs"],
                trazas=[dict(traza=c["res"]["traza"], lotes=c["res"]["lotes"], habitacional=round(100 * c["res"]["habitacional"] / b, 2),
                             vialidad=round(100 * c["res"]["vialidad"] / b, 2), puntaje=round(c["puntaje"], 2)) for c in sorted(corr, key=lambda s: -s["puntaje"])])
     json.dump(out, open(base + "_resumen.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)

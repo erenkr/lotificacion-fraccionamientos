@@ -8,8 +8,9 @@ import numpy as np
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points, substring, unary_union
 
-PAVIMENTOS = {  # capas de arriba hacia abajo: (nombre, espesor en m, coeficiente estructural AASHTO a_i, drenaje m_i). Espesores de anteproyecto.
-    "empedrado": [("Empedrado zampeado: piedra asentada y junteada con mortero", 0.15, 0.20, 1.0), ("Base hidraulica compactada al 100 %", 0.20, 0.14, 1.0),
+PAVIMENTOS = {  # capas de arriba hacia abajo: (nombre, espesor MINIMO en m, coeficiente estructural AASHTO a_i, drenaje m_i). La funcion pavimento() engrosa lo necesario por tipo de calle.
+    # Empedrado a = 0.12: valor conservador de anteproyecto (supuesto, AASHTO 93 no lo tabula); confirmar con mecanica de suelos. En concreto e hibrido rige la ecuacion de pavimento rigido (a no se usa).
+    "empedrado": [("Empedrado zampeado: piedra asentada y junteada con mortero", 0.15, 0.12, 1.0), ("Base hidraulica compactada al 100 %", 0.20, 0.14, 1.0),
                   ("Subbase compactada al 95 %", 0.15, 0.11, 1.0)],
     "adoquin": [("Adoquin de concreto de 8 cm sobre cama de arena de 4 cm", 0.12, 0.44, 1.0), ("Base hidraulica compactada al 100 %", 0.20, 0.14, 1.0),
                 ("Subbase compactada al 95 %", 0.15, 0.11, 1.0)],
@@ -24,6 +25,215 @@ DEF = dict(pavimento="empedrado", geocelda="base", geocelda_factor=1.3, esal=[20
            carga_fuente=15.0, contra_tol=2.0, ef_bomba=0.6, d_imp=0.100, c_esc=0.75, i_lluvia=80.0, pres_min=10.0, pres_max=50.0, kva_viv=1.5, kva_trafo=100.0, dv_max=3.0, contra=60.0, carga_trafo=0.80,
            w_lum=60.0, sep_lum=30.0, tramo_max=80.0, colchon=0.90, s_min=0.004, prof_max=5.5,
            diam_ds=[0.25, 0.30, 0.38, 0.45, 0.61], diam_ap=[0.076, 0.102, 0.152, 0.203, 0.254, 0.305], v_ap=1.5)
+
+
+# ------------------------------------------------------------------ vialidad: curvas verticales, terracerias y pavimento
+# Una sola fuente de calculo para el motor (resumen.json), los planos N-R-01 y PAV-01, el Excel y la memoria en Word.
+DEF_VIAL = dict(  # parametros propios de rasantes, terracerias y pavimento; lo marcado "supuesto" se confirma con mecanica de suelos o con el proyectista
+    despalme=0.20, abundamiento=1.25, compactacion=0.90,  # supuestos: espesor de despalme (m), m3 sueltos por m3 en banco, m3 compactos por m3 en banco
+    geocelda_altura=0.15, base_max=0.30, subbase_max=0.40, paso_capa=0.05,  # supuestos: altura de la celda y topes al engrosar las capas granulares
+    mr_concreto=42.0, fc_concreto=300.0, k_subrasante=140.0, j_transferencia=3.8, cd_drenaje=1.0, so_rigido=0.35, po_rigido=4.5, pt=2.0, losa_min=0.15,
+    vel_local=30.0, vel_avenida=40.0, cv_min=20.0, quiebre_tol=0.5, meseta_largo=6.0)  # supuestos: velocidad de proyecto por tipo de calle y meseta antes del cruce
+KV_SCT = {30: (2.0, 6.0), 40: (4.0, 9.0), 50: (7.0, 13.0), 60: (11.0, 18.0)}  # km/h: (K cresta, K columpio), valores de diseno
+FUENTES_VIAL = dict(
+    kv="Manual de Proyecto Geometrico de Carreteras, SCT 2018, tablas III.9 (cresta) y III.11 (columpio); longitud minima 0.6 x velocidad. https://santiagogonzalez.mx/wp-content/uploads/2021/08/Manual-2018.pdf",
+    flexible="Ecuacion AASHTO 1993 de pavimento flexible. https://pavementinteractive.org/reference-desk/design/structural-design/1993-aashto-flexible-pavement-structural-design/",
+    rigido="Ecuacion AASHTO 1993 de pavimento rigido; J = 3.8 sin pasajuntas sobre base granular; Ec = 57,000 x raiz(f'c). https://pavementinteractive.org/reference-desk/design/structural-design/1993-aashto-rigid-pavement-structural-design/",
+    empedrado="AASHTO 93 no trae coeficiente para empedrado (N. Figueredo Kamm, Diseno de pavimentos sobre caminos empedrados, adopta un modulo de 250 MPa para la capa). https://apcarreteras.org.py/wp-content/uploads/2024/10/04_Nelson-Figueredo-Kamm_.pdf")
+
+
+def _r2(x):
+    """Redondeo a 2 decimales igual al de la hoja de calculo (la mitad se aleja de cero)."""
+    return math.copysign(math.floor(abs(float(x)) * 100 + 0.5 + 1e-9) / 100, x)
+
+
+def pvial(k, Q=None, P=None):
+    for d in (Q, P):
+        if d and d.get(k) is not None:
+            return d[k]
+    return DEF_VIAL[k]
+
+
+def kv_vial(P, avenida, Q=None):
+    """K minimo de curva vertical (cresta, columpio), longitud minima y velocidad de proyecto del tipo de calle.
+    Sale de la tabla de la SCT segun la velocidad; si el usuario captura kv_cresta / kv_columpio, manda lo capturado."""
+    suf = "_avenida" if avenida else ""
+    V = float(pvial("vel_avenida" if avenida else "vel_local", Q, P))
+    kc, ks = KV_SCT[min([k for k in KV_SCT if k >= V - 1e-6] or [max(KV_SCT)])]
+    cap = [(P or {}).get("kv_cresta" + suf), (P or {}).get("kv_columpio" + suf)]
+    return (float(cap[0]) if cap[0] is not None else kc, float(cap[1]) if cap[1] is not None else ks, max(float(pvial("cv_min", Q, P)), 0.6 * V), V,
+            "capturado" if cap[0] is not None or cap[1] is not None else "SCT 2018")
+
+
+def _logw_flex(sn, zr, so, dpsi, mr):
+    return zr * so + 9.36 * math.log10(sn + 1) - 0.20 + math.log10(dpsi / (4.2 - 1.5)) / (0.40 + 1094 / (sn + 1) ** 5.19) + 2.32 * math.log10(mr) - 8.07
+
+
+def _logw_rig(D, zr, so, dpsi, pt, sc, cd, J, ec, k):
+    return (zr * so + 7.35 * math.log10(D + 1) - 0.06 + math.log10(dpsi / (4.5 - 1.5)) / (1 + 1.624e7 / (D + 1) ** 8.46)
+            + (4.22 - 0.32 * pt) * math.log10(sc * cd * (D ** 0.75 - 1.132) / (215.63 * J * (D ** 0.75 - 18.42 / (ec / k) ** 0.25))))
+
+
+BIS_N, BIS_SN, BIS_D = 30, (0.5, 15.0), (3.0, 30.0)  # biseccion: mismas iteraciones e intervalo que en la hoja PAVIMENTO
+
+
+def _bisec(f, lo, hi):
+    for _ in range(BIS_N):
+        mid = (lo + hi) / 2
+        if f(mid) < 0:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def pavimento(Q):
+    """Estructura de pavimento por tipo de calle (avenida y local), cada una con sus ejes de diseno.
+    Flexible / articulado: SN requerido (AASHTO 93) contra SN provisto; se engrosan base y subbase hasta cumplir.
+    Concreto e hibrido: espesor de losa requerido con la ecuacion AASHTO 93 de pavimento rigido."""
+    tipo = Q["pavimento"]
+    rig = tipo in ("concreto", "hibrido")
+    base0 = PAVIMENTOS[tipo]
+    gi = (1 if Q.get("geocelda") == "base" else len(base0) - 1) if Q.get("geocelda") in ("base", "subbase") else None
+    hg, fg, paso = float(pvial("geocelda_altura", Q)), float(Q["geocelda_factor"]), float(pvial("paso_capa", Q))
+    mr = _r2(1500 * Q["cbr"])
+    R = dict(sc=_r2(pvial("mr_concreto", Q) * 14.2233), ec=_r2(57000 * math.sqrt(_r2(pvial("fc_concreto", Q) * 14.2233))), k=float(pvial("k_subrasante", Q)),
+             J=float(pvial("j_transferencia", Q)), cd=float(pvial("cd_drenaje", Q)), so=float(pvial("so_rigido", Q)), pt=float(pvial("pt", Q)),
+             dpsi=_r2(pvial("po_rigido", Q) - pvial("pt", Q)))
+    out = dict(tipo=tipo, rigido=rig, gi=gi, mr=mr, rig=R)
+    for i, (cl, nom) in enumerate((("avenida", "AV. DE INGRESO"), ("local", "CALLE LOCAL"))):
+        esal = float(Q["esal"][i])
+        capas = [dict(nombre=c[0], esp=float(c[1]), a=float(c[2]), m=float(c[3]), hgeo=0.0, fgeo=1.0) for c in base0]
+        d = dict(nombre=nom, esal=esal, capas=capas, rigido=rig, nota="")
+
+        def sn_de():
+            for j, c in enumerate(capas):
+                c["hgeo"], c["fgeo"] = (min(hg, c["esp"]), fg) if j == gi else (0.0, 1.0)
+                c["aporte"] = _r2(((c["esp"] - c["hgeo"]) * c["a"] * c["m"] + c["hgeo"] * c["a"] * c["m"] * c["fgeo"]) / 0.0254)
+            return _r2(sum(c["aporte"] for c in capas))
+
+        sn = sn_de()
+        if rig:
+            f = lambda D: _logw_rig(D, Q["confiabilidad_zr"], R["so"], R["dpsi"], R["pt"], R["sc"], R["cd"], R["J"], R["ec"], R["k"])
+            d["d_req"] = _r2(_bisec(lambda D: f(D) - math.log10(esal), *BIS_D) * 2.54)  # cm
+            capas[0]["esp"] = max(capas[0]["esp"], float(pvial("losa_min", Q)), math.ceil(d["d_req"] - 1e-9) / 100.0)
+            sn_de()
+            d["w18"] = 10 ** f(capas[0]["esp"] / 0.0254)
+            d["ok"] = capas[0]["esp"] * 100 >= d["d_req"] - 1e-9
+            d["sn"], d["sn_req"] = None, None
+        else:
+            f = lambda s: _logw_flex(s, Q["confiabilidad_zr"], Q["so"], Q["dpsi"], mr)
+            d["sn_req"] = _r2(_bisec(lambda s: f(s) - math.log10(esal), *BIS_SN))
+            for j, tope in ((1, float(pvial("base_max", Q))), (2, float(pvial("subbase_max", Q)))):  # se engrosa primero la base y despues la subbase
+                while j < len(capas) and sn < d["sn_req"] - 1e-9 and capas[j]["esp"] + paso <= tope + 1e-9:
+                    capas[j]["esp"] = round(capas[j]["esp"] + paso, 3); sn = sn_de()
+            d["sn"], d["w18"], d["ok"] = sn, 10 ** f(sn), sn >= d["sn_req"] - 1e-9
+            if not d["ok"]:
+                d["nota"] = "no alcanza el SN requerido con los topes de base y subbase: mejorar la subrasante o cambiar el tipo de pavimento"
+        d["esp"] = _r2(sum(c["esp"] for c in capas))
+        out[cl] = d
+    return out
+
+
+def estaciones_20(L):
+    return [float(s) for s in np.arange(0, L - 1e-6, 20.0)] + [float(L)]
+
+
+def terracerias(vias, P, Q, pav=None):
+    """UNICA funcion de terracerias: volumenes a subrasante por promedio de areas extremas a cada 20 m, con taludes.
+    La caja del pavimento se cobra solo bajo el arroyo; bajo banquetas la terraceria llega al nivel de rasante.
+    Incluye despalme, abundamiento, compactacion y el balance corte - terraplen. Escribe v["corte"], v["relleno"] y v["despalme"]
+    y devuelve las filas por estacion, con el mismo redondeo que las formulas de la hoja TERRACERIAS."""
+    pav = pav or pavimento(Q)
+    t = float(Q["talud"] if Q.get("talud") is not None else P.get("talud", 1.5))
+    dsp, fab, fco = float(pvial("despalme", Q, P)), float(pvial("abundamiento", Q, P)), float(pvial("compactacion", Q, P))
+    filas, T = [], dict(corte=0.0, terraplen=0.0, despalme=0.0)
+    for v in vias:
+        pf = v.get("perfil") or []
+        v["corte"] = v["relleno"] = v["despalme"] = 0.0
+        if len(pf) < 2 or v["long"] <= 0:
+            continue
+        caja = pav["avenida" if v.get("tipo") == "C" else "local"]["esp"]
+        sp = np.linspace(0, v["long"], len(pf))
+        zt, zr = np.array([q[1] for q in pf]), np.array([q[2] for q in pf])
+        R_, ar = _r2(v["R"]), _r2(min(v.get("arroyo", v["R"]), v["R"]))
+        ant = None
+        for s_ in estaciones_20(v["long"]):
+            f = dict(via=v, s=s_, tn=_r2(np.interp(s_, sp, zt)), ras=_r2(np.interp(s_, sp, zr)), R=R_, arroyo=ar, caja=caja)
+            f["sub"] = _r2(f["ras"] - caja)
+            f["hb"] = _r2(f["ras"] - (f["tn"] - dsp))  # nivel de rasante sobre el terreno despalmado (bajo banquetas)
+            f["hs"] = _r2(f["sub"] - (f["tn"] - dsp))  # subrasante sobre el terreno despalmado (bajo el arroyo)
+            f["ac"] = _r2(ar * max(0.0, -f["hs"]) + (R_ - ar) * max(0.0, -f["hb"]) + t * max(0.0, -f["hb"]) ** 2)
+            f["at"] = _r2(ar * max(0.0, f["hs"]) + (R_ - ar) * max(0.0, f["hb"]) + t * max(0.0, f["hb"]) ** 2)
+            f["wd"] = _r2(R_ + 2 * t * abs(f["hb"]))
+            f["d"] = 0.0 if ant is None else _r2(s_ - ant["s"])
+            f["vc"] = 0.0 if ant is None else _r2((ant["ac"] + f["ac"]) / 2 * f["d"])
+            f["vt"] = 0.0 if ant is None else _r2((ant["at"] + f["at"]) / 2 * f["d"])
+            f["vd"] = 0.0 if ant is None else _r2((ant["wd"] + f["wd"]) / 2 * f["d"] * dsp)
+            v["corte"] += f["vc"]; v["relleno"] += f["vt"]; v["despalme"] += f["vd"]
+            filas.append(f); ant = f
+        v["corte"], v["relleno"], v["despalme"] = _r2(v["corte"]), _r2(v["relleno"]), _r2(v["despalme"])
+        T["corte"] += v["corte"]; T["terraplen"] += v["relleno"]; T["despalme"] += v["despalme"]
+    T = {k: _r2(x) for k, x in T.items()}
+    T["suelto"] = _r2(T["corte"] * fab)  # corte abundado para acarreo
+    T["formado"] = _r2(T["corte"] * fco)  # terraplen compacto que se forma con el corte
+    T["balance"] = _r2(T["formado"] - T["terraplen"])  # positivo sobra, negativo falta
+    T["prestamo"] = _r2(max(0.0, -T["balance"]) / fco)  # medido en banco
+    T["sobrante"] = _r2(max(0.0, T["balance"]) / fco * fab)  # suelto, a tiro
+    T["despalme_suelto"] = _r2(T["despalme"] * fab)
+    return dict(filas=filas, tot=T, talud=t, despalme=dsp, abundamiento=fab, compactacion=fco, pav=pav)
+
+
+def transiciones(vias, P, Q=None):
+    """Verificacion declarada de los quiebres de pendiente en los cruces (la rasante de cada tramo no lleva curva en sus extremos):
+    entre dos tramos que continuan la misma calle, y donde una calle local desemboca en la avenida (contra el bombeo de la avenida).
+    Para cada quiebre mayor a la tolerancia da la curva vertical que hace falta (L = K x A) y si cabe antes de la curva del tramo."""
+    bombeo = float((Q or {}).get("bombeo", DEF["bombeo"]))
+    tol, mes = float(pvial("quiebre_tol", Q, P)), float(pvial("meseta_largo", Q, P))
+    ext = {}
+    for i, v in enumerate(vias):
+        pf = v.get("perfil") or []
+        if len(pf) < 2 or v["long"] < 5:
+            continue
+        L = v["long"]
+        sp = np.linspace(0, L, len(pf)); zr = np.array([q[2] for q in pf])
+        dd = min(10.0, L / 2)
+        cv = v.get("cv")
+        for fin in (False, True):
+            c0 = v["geom"].coords[-1 if fin else 0]
+            c1 = v["geom"].interpolate(L - min(8.0, L) if fin else min(8.0, L)).coords[0]
+            u = np.array(c1[:2]) - np.array(c0[:2]); u = u / (np.linalg.norm(u) + 1e-12)
+            g = 100 * ((np.interp(L - dd, sp, zr) - zr[-1]) if fin else (np.interp(dd, sp, zr) - zr[0])) / dd  # pendiente saliendo del cruce (%)
+            libre = L / 2 if not cv else ((L - cv["s"] - cv["L"] / 2) if fin else (cv["s"] - cv["L"] / 2))  # tangente libre desde el cruce
+            ext.setdefault(nk(c0), []).append(dict(i=i, u=u, g=float(g), libre=float(max(0.0, libre)), av=v.get("tipo") == "C"))
+    out = []
+    for k, lst in ext.items():
+        usados = set()
+        pares = sorted(((float(a["u"] @ b["u"]), x, y) for x, a in enumerate(lst) for y, b in enumerate(lst) if y > x), key=lambda q: q[0])
+        for cs, x, y in pares:  # tramos opuestos en el nodo: la calle continua
+            if cs > -0.9 or x in usados or y in usados:
+                continue
+            usados |= {x, y}
+            a, b = lst[x], lst[y]
+            A = abs(a["g"] + b["g"])
+            kc, ks, lmin, V, _f = kv_vial(P, a["av"] or b["av"], Q)
+            tipo = "cresta" if a["g"] + b["g"] < 0 else "columpio"
+            Lr = max(lmin, (kc if tipo == "cresta" else ks) * A) if A > tol else 0.0
+            out.append(dict(nodo=(k[0] / 2, k[1] / 2), a=vias[a["i"]]["id"], b=vias[b["i"]]["id"], caso="continua", A=A, tipo=tipo, L=Lr,
+                            libre=2 * min(a["libre"], b["libre"]), ok=Lr <= 2 * min(a["libre"], b["libre"]) + 1e-6))
+        if any(q["av"] for q in lst):
+            sec = max(vias[q["i"]]["R"] for q in lst if q["av"]) / 2
+            for x, a in enumerate(lst):
+                if x in usados or a["av"]:
+                    continue  # calle local que llega a la avenida: sale de la seccion de la avenida, que cae con el bombeo hacia la guarnicion
+                A = abs(a["g"] + bombeo)
+                kc, ks, lmin, V, _f = kv_vial(P, False, Q)
+                tipo = "cresta" if a["g"] < -bombeo else "columpio"
+                Lr = max(lmin, (kc if tipo == "cresta" else ks) * A) if A > tol else 0.0
+                libre = max(0.0, a["libre"] - sec - mes)
+                out.append(dict(nodo=(k[0] / 2, k[1] / 2), a=vias[a["i"]]["id"], b="avenida", caso="desemboca", A=A, tipo=tipo, L=Lr, libre=libre,
+                                ok=Lr <= libre + 1e-6))
+    return out
 
 
 def polis(g):
@@ -674,7 +884,10 @@ def plano_vtra(E, ent, base):
     pl.guardar(base + "_VTRA-01_vialidades")
 
 
-def plano_ras(E, ent, base, nodos):
+def plano_ras(E, ent, base, nodos, Q=None):
+    Q = Q or DEF
+    TE = terracerias(E["vias"], E["P"], Q)  # misma funcion que el Excel y la memoria: corte y terraplen a subrasante
+    TR = transiciones(E["vias"], E["P"], Q)
     pl = Plano("N-R-01", "NIVELES Y RASANTES: PLANTA Y PERFILES LONGITUDINALES", E, ent)
     for n, c in (("RAS-EJE", 1), ("RAS-COTA", 5), ("RAS-PENDIENTE", 6), ("RAS-TERRENO", 34), ("RAS-RASANTE", 1), ("RAS-RETICULA", 9), ("RAS-TEXTO", 7), ("RAS-CURVA-VERTICAL", 6), ("RAS-CORTE", 1), ("RAS-TERRAPLEN", 5), ("CUADRO", 7)):
         pl.capa(n, c)
@@ -709,7 +922,7 @@ def plano_ras(E, ent, base, nodos):
             x0 += col_w + 45; y = E["site"].bounds[3]; col_w = 0.0
         col_w = max(col_w, Lg + 20)
         yb = y - H - 6
-        pl.texto("%s  %s  (%s)   L = %.2f m   pendiente max. rasante %.2f %%   corte %.0f m3   relleno %.0f m3" % (
+        pl.texto("%s  %s  (%s)   L = %.2f m   pendiente max. rasante %.2f %%   a subrasante: corte %.0f m3   terraplen %.0f m3" % (
             v.get("calle", ""), v["id"], v["jer"], Lg, v.get("ras_max", 0.0), v.get("corte", 0.0), v.get("relleno", 0.0)), x0, y - 2, 2.4, "RAS-TEXTO", "ML")
         pl.linea([(x0, yb), (x0 + Lg, yb)], "RAS-RETICULA")
         for s_ in np.arange(0, Lg + 0.01, 20.0):
@@ -728,7 +941,8 @@ def plano_ras(E, ent, base, nodos):
                 zq = float(np.interp(sq, sp, zr)) if nom_ != "PIV" else cv["z"]
                 pl.circ(x0 + sq, yb + (zq - z0) * ev, 0.8, "RAS-CURVA-VERTICAL")
                 pl.texto(nom_, x0 + sq, yb + (zq - z0) * ev + 6.5, 1.4, "RAS-CURVA-VERTICAL")
-            pl.texto("CV en %s  L = %.1f m  K = %.1f  (%.1f %% a %.1f %%)" % (cv["tipo"], cv["L"], cv["K"], cv["g1"], cv["g2"]), x0 + cv["s"], yb + (cv["z"] - z0) * ev + 10.5, 1.5, "RAS-CURVA-VERTICAL")
+            pl.texto("CV en %s  L = %.1f m  K = %.1f  (%.1f %% a %.1f %%)%s" % (cv["tipo"], cv["L"], cv["K"], cv["g1"], cv["g2"], "" if cv["K"] >= cv.get("K_min", 0) - 1e-6 else "  ALERTA: K MENOR AL MINIMO DE %.1f" % cv["K_min"]),
+                     x0 + cv["s"], yb + (cv["z"] - z0) * ev + 10.5, 1.5, "RAS-CURVA-VERTICAL")
         est = np.arange(0, Lg + 0.01, 20.0)
         for s_a, s_b in zip(est[:-1], est[1:]):  # pendiente de la rasante propuesta en cada tramo de 20 m
             za, zb = float(np.interp(s_a, sp, zr)), float(np.interp(s_b, sp, zr))
@@ -737,17 +951,47 @@ def plano_ras(E, ent, base, nodos):
         pl.linea([(x0 + s_, yb + (z - z0) * ev) for s_, z in zip(sp, zr)], "RAS-RASANTE")
         y = yb - 40
     J = E.get("jerarq") or {}
-    filas = [["CUADRO DE RASANTES PROPUESTAS Y TERRACERIAS"], ["TRAMO", "CALLE", "LONG. (m)", "COTA INICIO", "COTA FIN", "PEND. MAX (%)", "PERMITIDA (%)", "CORTE MAX (m)", "TERRAPLEN MAX (m)", "ESTATUS", "CORTE (m3)", "TERRAPLEN (m3)", "CURVA VERTICAL"]]
+    pmn = float(E["P"].get("pend_min", 0.5))
+    filas = [["CUADRO DE RASANTES PROPUESTAS Y TERRACERIAS (volumenes a subrasante, con taludes %.1f:1 y caja de pavimento solo bajo el arroyo)" % TE["talud"]],
+             ["TRAMO", "CALLE", "LONG. (m)", "COTA INICIO", "COTA FIN", "PEND. MAX (%)", "PERMITIDA (%)", "PEND. MIN (%)", "CORTE MAX (m)", "TERRAPLEN MAX (m)", "ESTATUS", "CORTE (m3)", "TERRAPLEN (m3)", "CURVA VERTICAL"]]
     mal = 0
     for v in E["vias"]:
         pm = float(J.get(v["jer"], {}).get("pend", 10.0))
         ok = v.get("ras_max", 0.0) <= pm + 0.05
         mal += not ok
-        filas.append([v["id"], v.get("calle", ""), float(v["long"]), float(v["perfil"][0][2]), float(v["perfil"][-1][2]), float(v.get("ras_max", 0.0)), pm,
-                      float(v.get("h_corte", 0.0)), float(v.get("h_relleno", 0.0)), "CUMPLE" if ok else "REVISAR", float(v.get("corte", 0.0)), float(v.get("relleno", 0.0)),
-                      ("%s L=%.0f K=%.1f" % (v["cv"]["tipo"], v["cv"]["L"], v["cv"]["K"])) if v.get("cv") else "tangente unica"])
-    filas.append(["TOTAL", "", float(sum(v["long"] for v in E["vias"])), "", "", "", "", "", "", "", float(sum(v.get("corte", 0.0) for v in E["vias"])), float(sum(v.get("relleno", 0.0) for v in E["vias"])), ""])
-    pl.tabla(E["site"].bounds[0], E["site"].bounds[1] - 60, filas, [18, 34, 24, 28, 28, 28, 28, 28, 34, 24, 30, 32, 46], "CUADRO", hf=5.5, ht=2.2)
+        cv = v.get("cv")
+        kmal = bool(cv) and cv["K"] < cv.get("K_min", 0) - 1e-6
+        plana = v["long"] > 10 and v.get("ras_min", pmn) < pmn - 0.005
+        filas.append([v["id"], v.get("calle", ""), float(v["long"]), float(v["perfil"][0][2]), float(v["perfil"][-1][2]), float(v.get("ras_max", 0.0)), pm, float(v.get("ras_min", 0.0)),
+                      float(v.get("h_corte", 0.0)), float(v.get("h_relleno", 0.0)), "REVISAR" if not ok or kmal else ("PEND. MINIMA" if plana else "CUMPLE"), float(v.get("corte", 0.0)), float(v.get("relleno", 0.0)),
+                      ("%s L=%.0f K=%.1f (min %.0f)%s" % (cv["tipo"], cv["L"], cv["K"], cv.get("K_min", 0), " ALERTA" if kmal else "")) if cv else "tangente unica"])
+    T_ = TE["tot"]
+    filas.append(["TOTAL", "", float(sum(v["long"] for v in E["vias"])), "", "", "", "", "", "", "", "", float(T_["corte"]), float(T_["terraplen"]), ""])
+    yq = pl.tabla(E["site"].bounds[0], E["site"].bounds[1] - 60, filas, [16, 30, 20, 24, 24, 23, 23, 23, 24, 31, 26, 26, 28, 64], "CUADRO", hf=5.5, ht=2.2)
+    bal = [["BALANCE DE TERRACERIAS (misma cuenta que la hoja TERRACERIAS de la memoria)"], ["CONCEPTO", "VOLUMEN (m3)", "CRITERIO"],
+           ["Despalme", float(T_["despalme"]), "espesor de %.2f m en el ancho de la terraceria (supuesto)" % TE["despalme"]],
+           ["Corte a subrasante (medido en banco)", float(T_["corte"]), "promedio de areas extremas a cada 20 m"],
+           ["Terraplen a subrasante (compacto)", float(T_["terraplen"]), "promedio de areas extremas a cada 20 m"],
+           ["Terraplen que se forma con el corte", float(T_["formado"]), "factor de compactacion %.2f (supuesto)" % TE["compactacion"]],
+           ["Balance: sobra (+) o falta (-), compacto", float(T_["balance"]), "terraplen formado menos terraplen requerido"],
+           ["Material de prestamo de banco", float(T_["prestamo"]), "medido en banco"],
+           ["Sobrante a tiro (suelto)", float(T_["sobrante"]), "factor de abundamiento %.2f (supuesto)" % TE["abundamiento"]]]
+    yq = pl.tabla(E["site"].bounds[0], yq - 12, bal, [110, 40, 130], "CUADRO", hf=5.5, ht=2.2)
+    trq = [q for q in TR if q["L"] > 0]
+    kl, kav = kv_vial(E["P"], False, Q), kv_vial(E["P"], True, Q)
+    tf_ = [["VERIFICACION DE TRANSICIONES EN CRUCES (quiebres de pendiente mayores a %.1f %%; curva vertical o meseta por proyectar en el ejecutivo)" % pvial("quiebre_tol", Q, E["P"])],
+           ["TRAMO", "CONTRA", "CASO", "QUIEBRE A (%)", "TRANSICION REQUERIDA", "TANGENTE LIBRE (m)", "ESTATUS"]]
+    for q in trq:
+        tf_.append([q["a"], q["b"], "la calle continua" if q["caso"] == "continua" else "desemboca en la avenida (bombeo, meseta de %.0f m)" % pvial("meseta_largo", Q, E["P"]),
+                    float(q["A"]), "curva en %s L = %.0f m" % (q["tipo"], q["L"]), float(q["libre"]), "CABE" if q["ok"] else "NO CABE: REVISAR"])
+    if not trq:
+        tf_.append(["-", "-", "sin quiebres mayores a la tolerancia", "", "", "", "CUMPLE"])
+    yq = pl.tabla(E["site"].bounds[0], yq - 12, tf_, [18, 22, 92, 26, 56, 34, 36], "CUADRO", hf=5.5, ht=2.2)
+    pl.notas(E["site"].bounds[0], yq - 12, "NOTAS DE RASANTES", [
+        "1. Cada tramo lleva una o dos pendientes, sin bordos ni columpios, con pendiente minima de %.1f %% para que el agua escurra; donde el desnivel entre cruces no alcanza se marca PEND. MINIMA." % pmn,
+        "2. Curvas verticales: K minimo %.0f en cresta y %.0f en columpio en calles locales (%.0f km/h), %.0f y %.0f en la avenida (%.0f km/h); longitud minima %.0f m. Fuente: %s" % (
+            kl[0], kl[1], kl[3], kav[0], kav[1], kav[3], kl[2], "tablas III.9 y III.11 del Manual de Proyecto Geometrico de Carreteras, SCT 2018." if kl[4] == "SCT 2018" else "valores capturados por el usuario."),
+        "3. Las velocidades de proyecto por tipo de calle son un supuesto editable (vel_local, vel_avenida)."], h=2.0)
     pl.guardar(base + "_N-R-01_rasantes")
     return mal
 
@@ -1953,13 +2197,17 @@ def plano_pav(E, ent, base, Q):
     for n, c in (("PAV-SECCION", 7), ("PAV-CAPA", 30), ("PAV-GEOCELDA", 3), ("PAV-TERRENO", 34), ("PAV-TEXTO", 7), ("PAV-COTA", 5), ("CUADRO", 7)):
         pl.capa(n, c)
     pl.base()
-    capas = PAVIMENTOS[Q["pavimento"]]
+    pav = pavimento(Q)  # una estructura por tipo de calle, cada una con sus ejes de diseno
     P = E["P"]
     kh, kv = 6.0, 30.0  # escala horizontal y vertical del croquis (vertical exagerada 5 veces)
-    x0, y = E["site"].bounds[2] + 30, E["site"].bounds[3]
-    pl.texto("SECCIONES TIPO  (escala vertical exagerada 5 veces)", x0, y + 8, 4.0, "PAV-TEXTO", "ML")
-    esp = sum(c[1] for c in capas)
-    for nom, V in (("AV. DE INGRESO (%s)" % P["colectora"]["jerarquia"], P["colectora"]), ("CALLE LOCAL (%s)" % P["local"]["jerarquia"], P["local"])):
+    xi, yi = E["site"].bounds[2] + 30, E["site"].bounds[3]
+    pl.texto("SECCIONES TIPO  (escala vertical exagerada 5 veces)", xi, yi + 20, 4.0, "PAV-TEXTO", "ML")
+    col_w = 0.0
+    for ic, (cl, nom, V) in enumerate((("avenida", "AV. DE INGRESO (%s)" % P["colectora"]["jerarquia"], P["colectora"]), ("local", "CALLE LOCAL (%s)" % P["local"]["jerarquia"], P["local"]))):
+        capas = [(c["nombre"], c["esp"], c["hgeo"]) for c in pav[cl]["capas"]]
+        esp = pav[cl]["esp"]
+        x0, y = xi + col_w + Q["talud"] * 1.6 * kh + 40, yi  # la avenida en una columna y la calle local en la siguiente
+        col_w += (V["arroyo"] + 2 * V["banqueta"] + 2 * Q["talud"] * 1.6) * kh + 260
         for modo in ("corte", "terraplen"):
             bq, ar, nl = V["banqueta"], V["arroyo"], V["lados_banqueta"]
             W = ar + bq * nl
@@ -1971,16 +2219,17 @@ def plano_pav(E, ent, base, Q):
             pts = [(xa + xx * kh, sup(xx)) for xx in np.linspace(0, ar, 21)]
             pl.linea(pts, "PAV-SECCION")
             ac = 0.0
-            for i, (cn, ce, _a, _m) in enumerate(capas):  # capas paralelas a la superficie
+            for i, (cn, ce, hg_) in enumerate(capas):  # capas paralelas a la superficie
                 ac += ce
                 pl.linea([(px, py - ac * kv) for px, py in pts], "PAV-CAPA")
                 ym = sup(ar * 0.8) - (ac - ce / 2) * kv
                 pl.linea([(xa + ar * 0.8 * kh, ym), (xa + (ar + bq + 6) * kh, ym)], "PAV-COTA")
                 pl.texto("%s, %d cm" % (cn, round(ce * 100)), xa + (ar + bq + 6.5) * kh, ym, 1.9, "PAV-TEXTO", "ML")
-                if Q["geocelda"] and ((Q["geocelda"] == "base" and i == 1) or (Q["geocelda"] == "subbase" and i == len(capas) - 1)):
-                    for xx in np.arange(0.15, ar, 0.30):  # geocelda: celdas verticales dentro de la capa
-                        pl.linea([(xa + xx * kh, sup(xx) - (ac - ce) * kv - 0.3), (xa + xx * kh, sup(xx) - ac * kv + 0.3)], "PAV-GEOCELDA")
-                    pl.texto("Geocelda de confinamiento rellena de base, sobre geotextil", xa + (ar + bq + 6.5) * kh, ym - 3.2, 1.7, "PAV-GEOCELDA", "ML")
+                if hg_ > 0:  # geocelda: solo la altura de la celda, asentada en el fondo de la capa sobre el geotextil; arriba queda el resto de la capa
+                    pl.linea([(px, py - (ac - hg_) * kv) for px, py in pts], "PAV-GEOCELDA")
+                    for xx in np.arange(0.15, ar, 0.30):
+                        pl.linea([(xa + xx * kh, sup(xx) - (ac - hg_) * kv), (xa + xx * kh, sup(xx) - ac * kv + 0.3)], "PAV-GEOCELDA")
+                    pl.texto("Geocelda de %d cm de altura en el fondo de la capa, sobre geotextil" % round(hg_ * 100), xa + (ar + bq + 6.5) * kh, ym - 3.2, 1.7, "PAV-GEOCELDA", "ML")
             ysr = sup(0) - esp * kv
             pl.texto("Subrasante compactada al 95 %, 30 cm", xa + (ar + bq + 6.5) * kh, ysr - 4, 1.9, "PAV-TEXTO", "ML")
             # guarniciones y banquetas
@@ -2014,18 +2263,50 @@ def plano_pav(E, ent, base, Q):
             pl.linea([(xa, ysr - 14), (xa + ar * kh, ysr - 14)], "PAV-COTA"); pl.texto("arroyo %.2f m" % ar, xa + ar / 2 * kh, ysr - 17, 2.0, "PAV-COTA")
             pl.texto("seccion total %.2f m" % W, xa + ar / 2 * kh, ysr - 22, 2.0, "PAV-COTA")
             y -= 105
-    sn = sum(c[1] / 0.0254 * c[2] * c[3] * (Q["geocelda_factor"] if (Q["geocelda"] == "base" and i == 1) or (Q["geocelda"] == "subbase" and i == len(capas) - 1) else 1.0) for i, c in enumerate(capas))
-    f = [["ESTRUCTURA DE PAVIMENTO PROPUESTA (%s)" % Q["pavimento"]], ["CAPA", "ESPESOR (cm)"]] + [[c[0], float(c[1] * 100)] for c in capas] + [["Espesor total sobre subrasante", float(esp * 100)], ["Numero estructural SN (AASHTO 93)", float(sn)]]
-    yy = pl.tabla(x0 + 420, E["site"].bounds[3], f, [150, 36], "CUADRO")
-    pl.notas(x0 + 420, yy - 14, "NOTAS", [
-        "1. Espesores de anteproyecto: se confirman con el estudio de mecanica de suelos (CBR de la subrasante) y el transito de diseno.",
-        "2. Revision estructural por el metodo AASHTO 93 en la hoja PAVIMENTO de la memoria de calculo.",
-        "3. Geocelda de confinamiento en la capa de base, sobre geotextil separador: se recomienda ahi porque confina el material granular",
-        "   justo bajo la superficie, donde la pendiente y los terraplenes tienden a desplazarlo.",
-        "4. Bombeo de %.1f %% del eje hacia las guarniciones. Taludes %.1f:1; con alturas mayores de 3 m se requiere muro o estudio de estabilidad." % (Q["bombeo"], Q["talud"]),
-        "5. El nivel de rasante es el del pavimento terminado en el eje; la subrasante queda abajo el espesor total de la estructura."])
+    rig = pav["rigido"]
+    f = [["PAVIMENTO POR TIPO DE CALLE (%s) - AASHTO 93 %s" % (Q["pavimento"], "RIGIDO" if rig else "FLEXIBLE")],
+         ["CONCEPTO", "AV. DE INGRESO", "CALLE LOCAL"]]
+    A_, L_ = pav["avenida"], pav["local"]
+    for i in range(len(A_["capas"])):
+        f.append([A_["capas"][i]["nombre"] + " (cm)", float(A_["capas"][i]["esp"] * 100), float(L_["capas"][i]["esp"] * 100)])
+    f.append(["Espesor total sobre subrasante (cm)", float(A_["esp"] * 100), float(L_["esp"] * 100)])
+    f.append(["Ejes equivalentes de diseno W18", format(A_["esal"], ",.0f"), format(L_["esal"], ",.0f")])
+    if rig:
+        f.append(["Espesor de losa requerido (cm)", float(A_["d_req"]), float(L_["d_req"])])
+        f.append(["Espesor de losa provisto (cm)", float(A_["capas"][0]["esp"] * 100), float(L_["capas"][0]["esp"] * 100)])
+    else:
+        f.append(["Numero estructural SN requerido", float(A_["sn_req"]), float(L_["sn_req"])])
+        f.append(["Numero estructural SN provisto", float(A_["sn"]), float(L_["sn"])])
+    f.append(["Ejes equivalentes que resiste W18", format(A_["w18"], ",.0f"), format(L_["w18"], ",.0f")])
+    f.append(["Estatus", "CUMPLE" if A_["ok"] else "REVISAR", "CUMPLE" if L_["ok"] else "REVISAR"])
+    xt = xi + col_w
+    yy = pl.tabla(xt, E["site"].bounds[3], f, [130, 40, 40], "CUADRO")
+    notas = [["Espesores de anteproyecto: se confirman con el estudio de mecanica de suelos (CBR de la subrasante de %.0f %% supuesto) y el transito de diseno." % Q["cbr"]],
+             ["Cada tipo de calle se dimensiona con sus ejes equivalentes; el calculo esta en la hoja PAVIMENTO de la memoria."]]
+    if rig:
+        notas.append(["Losa por la ecuacion AASHTO 93 de pavimento rigido: MR = %.0f kg/cm2, k = %.0f pci, J = %.1f, Cd = %.1f (supuestos por confirmar)." % (
+            pvial("mr_concreto", Q), pvial("k_subrasante", Q), pvial("j_transferencia", Q), pvial("cd_drenaje", Q))])
+        if Q["pavimento"] == "hibrido":
+            notas[-1].append("Hibrido: las huellas de concreto toman la rodada y se revisan como losa; el empedrado entre huellas no se cuenta como estructura.")
+    else:
+        notas.append(["SN requerido por la ecuacion AASHTO 93 de pavimento flexible; base y subbase se engrosan de %d en %d cm hasta cumplir." % (round(pvial("paso_capa", Q) * 100), round(pvial("paso_capa", Q) * 100))])
+        if Q["pavimento"] == "empedrado":
+            notas[-1].append("Empedrado: coeficiente a = %.2f, valor conservador de anteproyecto (AASHTO 93 no lo tabula); confirmar con mecanica de suelos." % A_["capas"][0]["a"])
+        elif Q["pavimento"] == "adoquin":
+            notas[-1].append("Adoquin: coeficiente a = %.2f para adoquin y cama de arena, supuesto por validar con el fabricante y mecanica de suelos." % A_["capas"][0]["a"])
+    if pav["gi"] is not None:
+        notas.append(["Geocelda de %d cm de altura en el fondo de la capa de %s, sobre geotextil separador%s." % (
+            round(A_["capas"][pav["gi"]]["hgeo"] * 100), Q["geocelda"],
+            "; no se cuenta en el calculo de la losa" if rig else "; el factor de mejora de %.2f se aplica solo a esa altura, no a toda la capa" % Q["geocelda_factor"])])
+    notas += [["Bombeo de %.1f %% del eje hacia las guarniciones. Taludes %.1f:1; con alturas mayores de 3 m se requiere muro o estudio de estabilidad." % (Q["bombeo"], Q["talud"])],
+              ["El nivel de rasante es el del pavimento terminado en el eje; la subrasante queda abajo el espesor total de la estructura de cada calle."],
+              ["La caja del pavimento se excava solo bajo el arroyo; bajo las banquetas la terraceria llega al nivel de rasante."]]
+    notas = [("%d. " % (i + 1) if j == 0 else "   ") + t for i, g in enumerate(notas) for j, t in enumerate(g)]
+    pl.notas(xt, yy - 14, "NOTAS", notas)
     pl.guardar(base + "_PAV-01_secciones_y_pavimento")
-    return dict(tipo=Q["pavimento"], espesor=esp, sn=sn)
+    res = lambda d: dict(espesor=d["esp"], esal=d["esal"], sn_requerido=d["sn_req"], sn=d["sn"], losa_requerida_cm=d.get("d_req"), w18=d["w18"], cumple=bool(d["ok"]), capas_cm=[round(c["esp"] * 100, 1) for c in d["capas"]])
+    T = terracerias(E["vias"], P, Q, pav)["tot"]
+    return dict(tipo=Q["pavimento"], metodo="AASHTO 93 rigido" if rig else "AASHTO 93 flexible", espesor=A_["esp"], sn=A_["sn"], avenida=res(A_), local=res(L_), terracerias=T)
 
 
 # ------------------------------------------------------------------ memoria de calculo (todo formulado)
@@ -2353,54 +2634,134 @@ def memoria(E, Q, nodosA, segsA, D, A, R, ruta, nodos=None, segs=None):
     ub = 5 + len(cirs)
     fila(wt, ub + 1, ["Factor de potencia, reactancia, tension y tabla de coincidencia: hoja ELECTRICO, columnas N a Q (en azul)."])
     fila(wt, ub + 2, ["Capacidad de conduccion: " + NOM_AMP])
-    # --- terracerias por estacion a cada 20 m (hasta la subrasante, con taludes)
-    capas = PAVIMENTOS[Q["pavimento"]]
+    # --- terracerias por estacion a cada 20 m: mismas cuentas que la funcion terracerias() (plano N-R-01 y memoria en Word)
+    TE = terracerias(E["vias"], E["P"], Q)
+    pav = TE["pav"]
+    rt = 5 + len(pr)  # fila del talud en PARAMETROS
+    tal = "PARAMETROS!$B$%d" % rt
+    RA, RL = 5, 15  # filas donde empieza la estructura de la avenida y de la calle local en la hoja PAVIMENTO
     wx = wb.create_sheet("TERRACERIAS")
-    hoja(wx, "TERRACERIAS POR CADENAMIENTO (areas con talud, volumen por promedio de areas extremas)",
-         ["Calle", "Tramo", "Cadenamiento (m)", "Terreno natural (m)", "Rasante (m)", "Subrasante (m)", "Corte (m)", "Terraplen (m)", "Ancho de corona (m)", "Area de corte (m2)",
-          "Area de terraplen (m2)", "Distancia (m)", "Volumen de corte (m3)", "Volumen de terraplen (m3)"], [18, 9, 13, 13, 12, 12, 10, 10, 11, 12, 12, 10, 13, 13])
+    hoja(wx, "TERRACERIAS A SUBRASANTE POR CADENAMIENTO (areas con talud, caja de pavimento solo bajo el arroyo, volumen por promedio de areas extremas)",
+         ["Calle", "Tramo", "Cadenamiento (m)", "Terreno natural (m)", "Rasante (m)", "Caja de pavimento (m)", "Subrasante (m)", "Ancho de corona (m)", "Ancho de arroyo (m)",
+          "Rasante sobre terreno despalmado (m)", "Subrasante sobre terreno despalmado (m)", "Area de corte (m2)", "Area de terraplen (m2)", "Ancho de despalme (m)", "Distancia (m)",
+          "Volumen de corte (m3)", "Volumen de terraplen (m3)", "Volumen de despalme (m3)"], [18, 9, 13, 13, 12, 11, 12, 11, 11, 13, 13, 12, 12, 12, 10, 13, 13, 13])
     k = 5
     prim = k
-    for v in E["vias"]:
-        pf = v.get("perfil") or []
-        if v["long"] < 5 or len(pf) < 2:
-            continue
-        sp_ = np.linspace(0, v["long"], len(pf))
-        zt_, zr_ = np.array([q[1] for q in pf]), np.array([q[2] for q in pf])
-        est = list(np.arange(0, v["long"], 20.0)) + [v["long"]]
-        for j, s_ in enumerate(est):
-            cd = cad_de(v, s_)
-            fila(wx, k, [v.get("calle", ""), v["id"], round(cd, 2), round(float(np.interp(s_, sp_, zt_)), 2), round(float(np.interp(s_, sp_, zr_)), 2), "=ROUND(E%d-PAVIMENTO!$B$14,2)" % k,
-                         "=ROUND(MAX(0,D%d-F%d),2)" % (k, k), "=ROUND(MAX(0,F%d-D%d),2)" % (k, k), round(v["R"], 2),
-                         "=ROUND(G%d*(I%d+PARAMETROS!$B$34*G%d),2)" % (k, k, k), "=ROUND(H%d*(I%d+PARAMETROS!$B$34*H%d),2)" % (k, k, k),
-                         0 if j == 0 else round(s_ - est[j - 1], 2), 0 if j == 0 else "=ROUND((J%d+J%d)/2*L%d,2)" % (k - 1, k, k), 0 if j == 0 else "=ROUND((K%d+K%d)/2*L%d,2)" % (k - 1, k, k)])
-            k += 1
-    fila(wx, k, ["TOTAL", "", "", "", "", "", "", "", "", "", "", "", "=ROUND(SUM(M%d:M%d),2)" % (prim, k - 1), "=ROUND(SUM(N%d:N%d),2)" % (prim, k - 1)], negr=True)
-    fila(wp, 5 + len(pr), ["Talud de corte y terraplen (horizontal : 1 vertical)", Q["talud"], "", "Confirmar con mecanica de suelos", ], azul=(1,))
-    # --- pavimento: revision AASHTO 93 (pavimento flexible / articulado)
+    for j, f in enumerate(TE["filas"]):
+        v = f["via"]
+        ini = j == 0 or TE["filas"][j - 1]["via"] is not v
+        fila(wx, k, [v.get("calle", ""), v["id"], round(cad_de(v, f["s"]), 2), f["tn"], f["ras"], "=PAVIMENTO!$B$%d" % ((RA if v.get("tipo") == "C" else RL) + 6),
+                     "=ROUND(E%d-F%d,2)" % (k, k), f["R"], f["arroyo"], "=ROUND(E%d-(D%d-$U$5),2)" % (k, k), "=ROUND(G%d-(D%d-$U$5),2)" % (k, k),
+                     "=ROUND(I%d*MAX(0,-K%d)+(H%d-I%d)*MAX(0,-J%d)+%s*MAX(0,-J%d)^2,2)" % (k, k, k, k, k, tal, k),
+                     "=ROUND(I%d*MAX(0,K%d)+(H%d-I%d)*MAX(0,J%d)+%s*MAX(0,J%d)^2,2)" % (k, k, k, k, k, tal, k),
+                     "=ROUND(H%d+2*%s*ABS(J%d),2)" % (k, tal, k), 0 if ini else f["d"],
+                     0 if ini else "=ROUND((L%d+L%d)/2*O%d,2)" % (k - 1, k, k), 0 if ini else "=ROUND((M%d+M%d)/2*O%d,2)" % (k - 1, k, k),
+                     0 if ini else "=ROUND((N%d+N%d)/2*O%d*$U$5,2)" % (k - 1, k, k)])
+        k += 1
+    fila(wx, k, ["TOTAL"] + [""] * 14 + ["=ROUND(SUM(P%d:P%d),2)" % (prim, k - 1), "=ROUND(SUM(Q%d:Q%d),2)" % (prim, k - 1), "=ROUND(SUM(R%d:R%d),2)" % (prim, k - 1)], negr=True)
+    for j, (c, a_) in enumerate((("BALANCE DE TERRACERIAS", 46), ("Valor", 14), ("Criterio", 70))):
+        x = wx.cell(4, 20 + j, c); x.font, x.fill, x.border = fe, rell, bd
+        wx.column_dimensions[x.column_letter].width = a_
+    bal = [("Espesor de despalme (m)", TE["despalme"], "Supuesto: confirmar con mecanica de suelos", True),
+           ("Factor de abundamiento (m3 sueltos por m3 en banco)", TE["abundamiento"], "Supuesto: confirmar con mecanica de suelos", True),
+           ("Factor de compactacion (m3 compactos por m3 en banco)", TE["compactacion"], "Supuesto: confirmar con mecanica de suelos", True),
+           ("Corte a subrasante, medido en banco (m3)", "=P%d" % k, "Suma de la tabla", False),
+           ("Terraplen a subrasante, compacto (m3)", "=Q%d" % k, "Suma de la tabla", False),
+           ("Despalme (m3)", "=R%d" % k, "Suma de la tabla; se retira aparte y no se usa en terraplen", False),
+           ("Corte abundado para acarreo (m3 sueltos)", "=ROUND(U8*U6,2)", "Corte por factor de abundamiento", False),
+           ("Terraplen que se forma con el corte (m3 compactos)", "=ROUND(U8*U7,2)", "Corte por factor de compactacion; supone que todo el corte sirve para terraplen", False),
+           ("Balance: sobra (+) o falta (-) (m3 compactos)", "=ROUND(U12-U9,2)", "Terraplen formado menos terraplen requerido", False),
+           ("Material de prestamo de banco (m3 en banco)", "=ROUND(MAX(0,-U13)/U7,2)", "Solo si el balance es negativo", False),
+           ("Sobrante a tiro (m3 sueltos)", "=ROUND(MAX(0,U13)/U7*U6,2)", "Solo si el balance es positivo", False),
+           ("Despalme a tiro (m3 sueltos)", "=ROUND(U10*U6,2)", "Despalme por factor de abundamiento", False)]
+    for i, (c, val, nota, az) in enumerate(bal):
+        for j, q in enumerate((c, val, nota)):
+            x = wx.cell(5 + i, 20 + j, q); x.border = bd
+            x.font = fa if (az and j == 1) else (fb if i in (8,) and j < 2 else f0)
+            if j == 1:
+                x.number_format = num
+    fila(wp, rt, ["Talud de corte y terraplen (horizontal : 1 vertical)", Q["talud"], "", "Confirmar con mecanica de suelos", ], azul=(1,))
+    # --- pavimento por tipo de calle: AASHTO 93 flexible (SN requerido contra SN provisto) o rigido (espesor de losa)
+    rig = pav["rigido"]
     wv = wb.create_sheet("PAVIMENTO")
-    hoja(wv, "ESTRUCTURA DE PAVIMENTO Y REVISION AASHTO 93 (%s)" % Q["pavimento"], ["Capa", "Espesor (m)", "Espesor (pulg)", "Coeficiente a", "Drenaje m", "Factor geocelda", "Aporte a SN"], [62, 12, 13, 13, 11, 14, 13])
-    for i in range(8):
-        r_ = 5 + i
-        if i < len(capas):
-            c = capas[i]
-            geo = Q["geocelda_factor"] if (Q["geocelda"] == "base" and i == 1) or (Q["geocelda"] == "subbase" and i == len(capas) - 1) else 1.0
-            fila(wv, r_, [c[0], c[1], "=ROUND(B%d/0.0254,2)" % r_, c[2], c[3], geo, "=ROUND(C%d*D%d*E%d*F%d,2)" % (r_, r_, r_, r_)], azul=(1, 3, 4, 5))
-        else:
-            fila(wv, r_, ["", 0, "=ROUND(B%d/0.0254,2)" % r_, 0, 1, 1, "=ROUND(C%d*D%d*E%d*F%d,2)" % (r_, r_, r_, r_)], azul=(1, 3, 4, 5))
-    fila(wv, 14, ["Espesor total sobre subrasante (m)", "=ROUND(SUM(B5:B12),2)"], negr=True)
-    fila(wv, 15, ["Numero estructural SN", "=ROUND(SUM(G5:G12),2)"], negr=True)
-    fila(wv, 17, ["CBR de la subrasante (%)", Q["cbr"], "", "Supuesto: confirmar con mecanica de suelos"], azul=(1,))
-    fila(wv, 18, ["Modulo resiliente Mr (psi)", "=ROUND(1500*B17,2)", "", "Mr = 1500 x CBR"])
-    fila(wv, 19, ["Desviacion normal ZR", Q["confiabilidad_zr"], "", "Confiabilidad de 75 % para calle local"], azul=(1,))
-    fila(wv, 20, ["Error estandar So", Q["so"]], azul=(1,))
-    fila(wv, 21, ["Perdida de serviciabilidad", Q["dpsi"]], azul=(1,))
-    fila(wv, 22, ["Ejes equivalentes que resiste la estructura (W18)",
-                  "=ROUND(10^(B19*B20+9.36*LOG10(B15+1)-0.2+LOG10(B21/(4.2-1.5))/(0.4+1094/(B15+1)^5.19)+2.32*LOG10(B18)-8.07),2)", "", "Ecuacion AASHTO 93 para pavimento flexible"])
-    fila(wv, 23, ["Ejes equivalentes de diseno, avenida de ingreso", Q["esal"][0], "", "Supuesto: confirmar con el transito de diseno"], azul=(1,))
-    fila(wv, 24, ["Ejes equivalentes de diseno, calle local", Q["esal"][1], "", "Supuesto: confirmar con el transito de diseno"], azul=(1,))
-    fila(wv, 25, ["Estatus avenida", '=IF(B22>=B23,"CUMPLE","REVISAR")']); fila(wv, 26, ["Estatus calle local", '=IF(B22>=B24,"CUMPLE","REVISAR")'])
-    fila(wv, 28, ["Nota: el empedrado y el adoquin no tienen coeficiente propio en AASHTO 93; el valor de a es un supuesto equivalente y se debe validar."])
+    hoja(wv, "ESTRUCTURA DE PAVIMENTO POR TIPO DE CALLE Y REVISION AASHTO 93 %s (%s)" % ("PAVIMENTO RIGIDO" if rig else "PAVIMENTO FLEXIBLE / ARTICULADO", Q["pavimento"]),
+         ["Capa", "Espesor (m)", "Espesor (pulg)", "Coeficiente a", "Drenaje m", "Altura con geocelda (m)", "Factor geocelda", "Aporte a SN"], [66, 16, 16, 16, 14, 14, 14, 14])
+    wv.column_dimensions["I"].width = 14
+    for r0, cl in ((RA, "avenida"), (RL, "local")):
+        d = pav[cl]
+        fila(wv, r0, ["%s: ejes de diseno propios, capas de arriba hacia abajo" % d["nombre"]], negr=True)
+        for i in range(5):
+            r_ = r0 + 1 + i
+            c = d["capas"][i] if i < len(d["capas"]) else dict(nombre="", esp=0, a=0, m=1, hgeo=0, fgeo=1)
+            fila(wv, r_, [c["nombre"], c["esp"], "=ROUND(B%d/0.0254,2)" % r_, c["a"], c["m"], c["hgeo"], c["fgeo"],
+                          "=ROUND(((B%d-F%d)*D%d*E%d+F%d*D%d*E%d*G%d)/0.0254,2)" % ((r_,) * 8)], azul=(1, 3, 4, 5, 6))
+        fila(wv, r0 + 6, ["Espesor total sobre subrasante (m): es la caja que se excava bajo el arroyo", "=ROUND(SUM(B%d:B%d),2)" % (r0 + 1, r0 + 5)], negr=True)
+        fila(wv, r0 + 7, ["Numero estructural SN provisto" + (" (referencia; en pavimento rigido rige el espesor de losa)" if rig else ""), "=ROUND(SUM(H%d:H%d),2)" % (r0 + 1, r0 + 5)], negr=True)
+    sup_ = "Supuesto: confirmar con mecanica de suelos"
+    fila(wv, 25, ["CBR de la subrasante (%)", Q["cbr"], "", sup_], azul=(1,))
+    fila(wv, 26, ["Modulo resiliente Mr (psi)", "=ROUND(1500*B25,2)", "", "Mr = 1500 x CBR (correlacion usual para CBR de hasta 10 %; supuesto)"])
+    fila(wv, 27, ["Desviacion normal ZR", Q["confiabilidad_zr"], "", "Confiabilidad de 75 % (supuesto para calle urbana)"], azul=(1,))
+    fila(wv, 28, ["Error estandar So, pavimento flexible", Q["so"], "", "Supuesto"], azul=(1,))
+    fila(wv, 29, ["Perdida de serviciabilidad, pavimento flexible", Q["dpsi"], "", "Supuesto: po 4.2, pt 2.0"], azul=(1,))
+    fila(wv, 30, ["Ejes equivalentes de diseno, avenida de ingreso", Q["esal"][0], "", "Supuesto: confirmar con el transito de diseno"], azul=(1,))
+    fila(wv, 31, ["Ejes equivalentes de diseno, calle local", Q["esal"][1], "", "Supuesto: confirmar con el transito de diseno"], azul=(1,))
+    fila(wv, 32, ["Modulo de ruptura del concreto MR (kg/cm2)", pvial("mr_concreto", Q), "", "Pavimento rigido. Supuesto: concreto MR-42"], azul=(1,))
+    fila(wv, 33, ["Modulo de ruptura S'c (psi)", "=ROUND(B32*14.2233,2)", "", "1 kg/cm2 = 14.2233 psi"])
+    fila(wv, 34, ["Resistencia del concreto f'c (kg/cm2)", pvial("fc_concreto", Q), "", "Pavimento rigido. Supuesto"], azul=(1,))
+    fila(wv, 35, ["Modulo de elasticidad del concreto Ec (psi)", "=ROUND(57000*SQRT(ROUND(B34*14.2233,2)),2)", "", "Ec = 57,000 x raiz(f'c en psi)"])
+    fila(wv, 36, ["Modulo de reaccion k de la subrasante (pci)", pvial("k_subrasante", Q), "", "Pavimento rigido. " + sup_], azul=(1,))
+    fila(wv, 37, ["Coeficiente de transferencia de carga J", pvial("j_transferencia", Q), "", "3.8 sin pasajuntas sobre base granular; 3.2 con pasajuntas"], azul=(1,))
+    fila(wv, 38, ["Coeficiente de drenaje Cd", pvial("cd_drenaje", Q), "", "Supuesto"], azul=(1,))
+    fila(wv, 39, ["Error estandar So, pavimento rigido", pvial("so_rigido", Q), "", "Usual de 0.30 a 0.40 en pavimento rigido"], azul=(1,))
+    fila(wv, 40, ["Serviciabilidad inicial po, pavimento rigido", pvial("po_rigido", Q), "", "Supuesto"], azul=(1,))
+    fila(wv, 41, ["Serviciabilidad final pt", pvial("pt", Q), "", "Supuesto"], azul=(1,))
+    fila(wv, 42, ["Perdida de serviciabilidad, pavimento rigido", "=ROUND(B40-B41,2)", "", "po - pt"])
+    b0 = 60  # tabla de biseccion: resuelve la ecuacion AASHTO 93 para el SN (o el espesor de losa) que resiste los ejes de diseno
+    if rig:
+        ecu = lambda x: ("$B$27*$B$39+7.35*LOG10(%s+1)-0.06+LOG10($B$42/(4.5-1.5))/(1+16240000/(%s+1)^8.46)+(4.22-0.32*$B$41)*LOG10($B$33*$B$38*(%s^0.75-1.132)/(215.63*$B$37*(%s^0.75-18.42/($B$35/$B$36)^0.25)))" % ((x,) * 4))
+        lo0, hi0 = BIS_D
+    else:
+        ecu = lambda x: ("$B$27*$B$28+9.36*LOG10(%s+1)-0.2+LOG10($B$29/(4.2-1.5))/(0.4+1094/(%s+1)^5.19)+2.32*LOG10($B$26)-8.07" % ((x,) * 2))
+        lo0, hi0 = BIS_SN
+    fila(wv, 44, ["REVISION POR TIPO DE CALLE", "Av. de ingreso", "Calle local", "Criterio"], negr=True)
+    fila(wv, 45, ["Ejes equivalentes de diseno W18", "=B30", "=B31", "De los parametros"])
+    if rig:
+        fila(wv, 46, ["Espesor de losa requerido (cm)", "=ROUND(D%d*2.54,2)" % (b0 + BIS_N), "=ROUND(H%d*2.54,2)" % (b0 + BIS_N), "Ecuacion AASHTO 93 de pavimento rigido, resuelta por biseccion (tabla de abajo)"], negr=True)
+        fila(wv, 47, ["Espesor de losa provisto (cm)", "=ROUND(B%d*100,2)" % (RA + 1), "=ROUND(B%d*100,2)" % (RL + 1), "Primera capa de cada estructura"], negr=True)
+        fila(wv, 48, ["Ejes equivalentes que resiste la losa provista (W18)", "=ROUND(10^(%s),2)" % ecu("(B%d/0.0254)" % (RA + 1)), "=ROUND(10^(%s),2)" % ecu("(B%d/0.0254)" % (RL + 1)), "Ecuacion AASHTO 93 de pavimento rigido"])
+    else:
+        fila(wv, 46, ["Numero estructural SN requerido", "=ROUND(D%d,2)" % (b0 + BIS_N), "=ROUND(H%d,2)" % (b0 + BIS_N), "Ecuacion AASHTO 93 de pavimento flexible, resuelta por biseccion (tabla de abajo)"], negr=True)
+        fila(wv, 47, ["Numero estructural SN provisto", "=B%d" % (RA + 7), "=B%d" % (RL + 7), "Suma de aportes de las capas de cada estructura"], negr=True)
+        fila(wv, 48, ["Ejes equivalentes que resiste la estructura (W18)", "=ROUND(10^(%s),2)" % ecu("B47"), "=ROUND(10^(%s),2)" % ecu("C47"), "Ecuacion AASHTO 93 de pavimento flexible"])
+    fila(wv, 49, ["Estatus", '=IF(B47>=B46,"CUMPLE","REVISAR")', '=IF(C47>=C46,"CUMPLE","REVISAR")', "Provisto mayor o igual al requerido"], negr=True)
+    notas_ = ["Fuente de la ecuacion: " + FUENTES_VIAL["rigido" if rig else "flexible"],
+              "Empedrado: " + FUENTES_VIAL["empedrado"] + " El coeficiente a = 0.12 es un valor conservador de anteproyecto (supuesto) por confirmar con mecanica de suelos." if Q["pavimento"] == "empedrado" else
+              ("Adoquin: el coeficiente a de la capa de adoquin y arena es un supuesto equivalente; validar con el fabricante y mecanica de suelos." if Q["pavimento"] == "adoquin" else
+               ("Hibrido: las huellas de concreto toman la rodada y se revisan como losa; el empedrado entre huellas no se cuenta como estructura (supuesto)." if Q["pavimento"] == "hibrido" else
+                "Los coeficientes a de las capas son valores usuales de anteproyecto (supuesto); confirmar con mecanica de suelos.")),
+              "Geocelda: el factor de mejora (supuesto de anteproyecto; lo define el fabricante) se aplica solo a la altura de la celda, columna F, no a toda la capa." + (" En pavimento rigido no entra al calculo de la losa." if rig else ""),
+              "Si se cambian parametros y el estatus pasa a REVISAR, ajustar los espesores en azul; los planos y la memoria en Word se actualizan al volver a correr el programa con esos parametros."]
+    for i, t in enumerate(notas_):
+        x = wv.cell(51 + i, 1, t); x.font = f0
+    fmt6 = '0.000000'
+    for j, c in enumerate(["Iteracion", "Av.: limite inferior", "Av.: limite superior", "Av.: valor medio", "Av.: diferencia", "Local: limite inferior", "Local: limite superior", "Local: valor medio", "Local: diferencia"]):
+        x = wv.cell(b0 - 1, j + 1, c); x.font, x.fill, x.border = fe, rell, bd
+        x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    wv.cell(b0 - 2, 1, "BISECCION: busca el %s con el que la ecuacion AASHTO 93 da los ejes de diseno (diferencia = log W18 que resiste - log W18 de diseno)" % ("espesor de losa en pulgadas" if rig else "numero estructural SN")).font = fb
+    for i in range(BIS_N + 1):
+        r_ = b0 + i
+        vals = [i + 1]
+        for c0, esal_ in ((2, "$B$30"), (6, "$B$31")):
+            L0, L1, L2, L3 = (wv.cell(r_, c0 + q).column_letter for q in range(4))
+            if i == 0:
+                vals += [lo0, hi0]
+            else:
+                vals += ["=IF(%s%d<0,%s%d,%s%d)" % (L3, r_ - 1, L2, r_ - 1, L0, r_ - 1), "=IF(%s%d<0,%s%d,%s%d)" % (L3, r_ - 1, L1, r_ - 1, L2, r_ - 1)]
+            vals += ["=(%s%d+%s%d)/2" % (L0, r_, L1, r_), "=%s-LOG10(%s)" % (ecu("%s%d" % (L2, r_)), esal_)]
+        for j, q in enumerate(vals):
+            x = wv.cell(r_, j + 1, q); x.border = bd
+            x.font = fa if (i == 0 and j in (1, 2, 5, 6)) else f0
+            x.number_format = '0' if j == 0 else fmt6
     wb.save(ruta)
 
 
@@ -2423,7 +2784,7 @@ def main():
     nodos, segs, ady = red(E, Q)
     nm = plano_lot(E, ent, base)
     plano_vtra(E, ent, base)
-    mal = plano_ras(E, ent, base, nodos)
+    mal = plano_ras(E, ent, base, nodos, Q)
     acd = plano_acd(E, ent, base)
     nS, sS, aS = red_ds(E, Q, nodos, segs, ady)
     D = calc_ds(E, Q, nS, sS, aS); rd = plano_ds(E, ent, base, Q, nS, sS, D)

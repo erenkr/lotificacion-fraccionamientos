@@ -1467,14 +1467,17 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
 DEF.update({"kv_cresta": None, "kv_columpio": None, "kv_cresta_avenida": None, "kv_columpio_avenida": None,
             "vel_local": 30.0, "vel_avenida": 40.0,  # supuesto: velocidad de proyecto (km/h) por tipo de calle
             "despalme": 0.20, "abundamiento": 1.25, "compactacion": 0.90,  # supuestos: despalme (m), m3 sueltos por m3 en banco, m3 compactos por m3 en banco
-            "quiebre_tol": 0.5, "meseta_largo": 6.0})  # supuestos: quiebre en cruce que no pide curva (%) y meseta antes de la avenida (m)
+            "quiebre_tol": 0.5, "meseta_largo": 6.0,  # supuestos: quiebre en cruce que no pide curva (%) y meseta antes de la avenida (m)
+            # pavimento con el que se mide la caja de las terracerias del resumen: empedrado, adoquin, asfalto, concreto o hibrido, y geocelda
+            # "base", "subbase" o "no". En None se usa el de planos.DEF; conviene poner aqui el mismo que en los parametros de planos.
+            "pavimento": None, "geocelda": None})
 
 
 def rasantes(S):
     """Rasante de toda la red con pendiente maxima por jerarquia, equilibrando corte y relleno:
     promedio de las envolventes superior e inferior de pendiente limitada sobre el terreno natural.
     Dentro de cada tramo: una o dos pendientes, sin bordos ni columpios, pendiente minima obligada (pend_min) y curva vertical
-    con el K minimo en el quiebre. Las terracerias salen de planos.terracerias (a subrasante), la misma funcion de planos y memorias."""
+    con el K minimo en el quiebre. La pendiente minima se obliga en TODOS los tramos levantando cruces (terraplen), nunca bajandolos. Las terracerias salen de planos.terracerias (a subrasante), la misma funcion de planos y memorias."""
     import planos as PLN
     campo, P, ds = S["campo"], S["P"], 5.0
     idx, X, lk, tr = {}, [], [], []
@@ -1544,22 +1547,32 @@ def rasantes(S):
         if k in idx and idx[k] in nod:
             sal.add(idx[k])
     if sal and P["rasante_sin_columpios"]:
-        lleno = {i: float("inf") for i in nod}
-        pq = [(zn[i], i) for i in sal]
-        for zz_, i in pq:
-            lleno[i] = zz_
+        # Pendiente minima OBLIGADA en todos los tramos: los cruces se fijan de abajo hacia arriba desde las salidas; cada cruce queda arriba de TODOS
+        # sus vecinos ya fijados por lo menos la pendiente minima por la longitud del tramo (no solo del vecino por el que le llego el agua).
+        # Nunca se baja un cruce: lo que falta de desnivel se da con terraplen, que se acepta y se reporta.
+        pmn_ = P["pend_min"] / 100
+        cand = {i: float("inf") for i in nod}
+        for i in sal:
+            cand[i] = zn[i]
+        pq = [(cand[i], i) for i in sal]
         heapq.heapify(pq)
+        fijo = {}
         while pq:
             zz_, i = heapq.heappop(pq)
-            if zz_ > lleno[i]:
+            if i in fijo or zz_ < cand[i] - 1e-12:
                 continue
+            fijo[i] = zz_
             for j, _v in nod[i]:
-                nz = max(zn[j], zz_ + P["pend_min"] / 100 * _v["geom"].length)  # pendiente minima para que el agua corra
-                if nz < lleno[j]:
-                    lleno[j] = nz; heapq.heappush(pq, (nz, j))
-        for i in nod:
-            if lleno[i] < float("inf"):
-                zn[i] = min(lleno[i], zn[i] + P["rasante_nivelacion_max"])
+                if j in fijo:
+                    continue
+                nz = max(zn[j], zz_ + pmn_ * _v["geom"].length + 1e-6)
+                if cand[j] == float("inf") or nz > cand[j]:
+                    cand[j] = nz; heapq.heappush(pq, (nz, j))
+        sube = max([fijo[i] - zn[i] for i in fijo] or [0.0])
+        if sube > P["rasante_nivelacion_max"]:
+            S["obs"].append("Rasantes: para dar la pendiente minima de %.1f %% un cruce se levanta %.1f m sobre la rasante equilibrada; revisar si conviene otra salida pluvial o mover la traza." % (P["pend_min"], sube))
+        for i, zz_ in fijo.items():
+            zn[i] = zz_
     zr = zt.copy()
     for v, (ids, d) in zip(S["vias"], tr):
         ii = np.array(ids)
@@ -1611,10 +1624,21 @@ def rasantes(S):
         v["ras_max"], v["ras_min"], v["tn_max"] = float(gr.max()), float(gr.min()), float(gt.max())
         v["h_corte"], v["h_relleno"] = float(max(0.0, -h.min())), float(max(0.0, h.max()))
         v["perfil"] = [(X[i], float(zt[i]), float(zr[i])) for i in ids]
-    # terracerias a subrasante con la estructura de pavimento por omision de planos.py (planos.py las recalcula igual con el pavimento elegido)
-    TE = PLN.terracerias(S["vias"], P, dict(PLN.DEF, talud=P["talud"]))["tot"]
+    # terracerias a subrasante con el pavimento elegido en los parametros (pavimento, geocelda); si no se eligio, con el de planos.DEF.
+    # Mismas estaciones que los planos: los cadenamientos cerrados a cada 20 m de cada calle (por eso aqui se nombran y cadenan las calles).
+    Qp = dict(PLN.DEF, talud=P["talud"])
+    Qp.update({k: P[k] for k in ("pavimento", "geocelda", "geocelda_factor", "esal", "cbr") if P.get(k) is not None})
+    if Qp["pavimento"] not in PLN.PAVIMENTOS:
+        sys.exit("ERROR: el pavimento '%s' no existe. Opciones: %s." % (Qp["pavimento"], ", ".join(PLN.PAVIMENTOS)))
+    PLN.nombrar(S); PLN.cadenar(S)
+    TE = PLN.terracerias(S["vias"], P, Qp)
+    pv_, TE = TE["pav"], TE["tot"]
     S["res"]["corte"], S["res"]["relleno"] = TE["corte"], TE["terraplen"]
     S["res"]["despalme"], S["res"]["balance_terracerias"], S["res"]["prestamo"], S["res"]["sobrante_suelto"] = TE["despalme"], TE["balance"], TE["prestamo"], TE["sobrante"]
+    S["res"]["terracerias_pavimento"] = Qp["pavimento"]
+    S["res"]["terracerias_nota"] = ("Volumenes de vialidad a subrasante con pavimento de %s (caja de %.2f m en la avenida y %.2f m en calles locales). "
+                                    "Los planos y memorias los recalculan con el pavimento de sus parametros: si es otro, cambian con la caja." % (
+                                        Qp["pavimento"], pv_["avenida"]["esp"], pv_["local"]["esp"]))
     for v in S["vias"]:
         cv = v.get("cv")
         if cv and not cv["ok"]:
@@ -1623,7 +1647,7 @@ def rasantes(S):
     TR = [q for q in PLN.transiciones(S["vias"], P) if q["L"] > 0]
     if TR:
         mal_ = [q for q in TR if not q["ok"]]
-        S["obs"].append("Cruces: %d quiebres de pendiente mayores a %.1f %% entre tramos o al desembocar en la avenida piden curva vertical o meseta en el ejecutivo (detalle en el plano N-R-01)%s." % (
+        S["obs"].append("Cruces: %d quiebres de pendiente mayores a %.1f %% entre tramos o al salir de la avenida llevan transicion (meseta y curva vertical), dibujada en los perfiles del plano N-R-01%s." % (
             len(TR), P["quiebre_tol"], ("; en %d no cabe la curva: %s" % (len(mal_), ", ".join(sorted({"%s-%s" % (q["a"], q["b"]) for q in mal_})))) if mal_ else ""))
     for v in S["vias"]:
         hmx = max(v["h_corte"], v["h_relleno"])

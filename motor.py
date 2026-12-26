@@ -2549,4 +2549,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import entradas  # revisa las entradas y convierte cualquier falla en un mensaje llano, sin traza
+    entradas.correr(main, "motor")

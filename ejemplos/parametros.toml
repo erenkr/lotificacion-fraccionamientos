@@ -1,0 +1,152 @@
+# ============================================================================
+# PARAMETROS DEL FRACCIONAMIENTO  (un solo archivo para lotificacion, planos y memorias)
+#
+# Como se llena: cambie solo lo que esta a la derecha del signo =
+#   - los textos van entre comillas:      zona = "H4-U"
+#   - los numeros van sin comillas:       frente = 6.0
+#   - si o no se escribe:                 true  o  false
+#   - lo que empieza con # es comentario y el programa no lo lee
+# Si se equivoca en un nombre o en un valor, el programa le dice cual y como corregirlo; no calcula nada hasta que este bien.
+#
+# Uso:   python3 fraccionar.py predio.dxf ESTE_ARCHIVO.toml
+# ============================================================================
+
+# ---------------------------------------------------------------- PROYECTO
+[proyecto]
+# Nombre del fraccionamiento: rotula los planos y nombra los archivos. Por omision: "PREDIO"
+nombre = "EJEMPLO"
+
+# ---------------------------------------------------------------- ESTADO, TIPO DE FRACCIONAMIENTO Y ZONA
+# La zona fija el frente y la superficie minimos del lote.
+[normativa]
+# Estado de la Republica cuyos criterios se aplican. Disponibles en esta version: Jalisco. Por omision: "Jalisco"
+estado = "Jalisco"
+# Tipo de fraccionamiento segun la ley del estado. Deje "" para el habitacional urbano de la zona. Por omision: ""
+tipo_fraccionamiento = ""
+# Zona habitacional. Jalisco: H1-U frente 20 m y 600 m2; H2-U frente 10 m y 300 m2; H3-U frente 8 m y 140 m2; H4-U frente 6 m y 90 m2. Por omision: "H4-U"
+zona = "H4-U"
+
+# ---------------------------------------------------------------- LOTE TIPO (metros)
+[lote]
+# Frente del lote tipo, en metros. No puede ser menor que el minimo de la zona. De 3 a 100. Por omision: 6.0
+frente = 6.0
+# Fondo del lote tipo, en metros. Frente x fondo no puede ser menor que la superficie minima de la zona. De 6 a 200. Por omision: 15.0
+fondo = 20.0
+
+# ---------------------------------------------------------------- AREAS: cesion, comercio, planta de tratamiento
+[areas]
+# Area de cesion para destinos, en % del area bruta. Todo lo verde cuenta como cesion. De 0 a 40. Por omision: 16.0
+cesion_pct = 16.0
+# Area comercial, en % del area bruta (lo usual es de 2 a 6; 0 = sin comercio). De 0 a 30. Por omision: 0.0
+comercial_pct = 4.0
+# Reservar sitio para planta de tratamiento (dentro de la cesion, en el punto bajo). Por omision: false
+planta_tratamiento = true
+# Lotes minimos para que una hilera cuente como manzana. De 2 a 60. Por omision: 10
+manzana_min_lotes = 6
+
+# ---------------------------------------------------------------- VIALIDADES
+# Seccion total de una calle = arroyo + banqueta x lados_banqueta.
+[vialidades]
+# Pendiente minima de la rasante para que escurra, en %. De 0 a 3. Por omision: 0.5
+pendiente_minima = 0.5
+# Pendiente maxima de las calles locales, en %. De 2 a 20. Por omision: 10.0
+pendiente_maxima_calle = 10.0
+
+# ---------------------------------------------------------------- Avenida de ingreso (eje vial unico que parte de la SALIDA 1)
+[vialidades.avenida]
+# Jerarquia vial (fija pendiente maxima y radio). Opciones: colectora, colectora menor, subcolectora, local, tranquilizada. Por omision: "subcolectora"
+jerarquia = "subcolectora"
+# Ancho del arroyo, en metros. De 5 a 40. Por omision: 10.6
+arroyo = 10.6
+# Ancho de cada banqueta, en metros. De 0 a 8. Por omision: 1.2
+banqueta = 1.2
+# Banqueta en 1 o en 2 lados (0 = sin banqueta). Opciones: 0, 1, 2. Por omision: 2
+lados_banqueta = 2
+
+# ---------------------------------------------------------------- Calles locales
+[vialidades.calle]
+# Jerarquia vial. Opciones: colectora, colectora menor, subcolectora, local, tranquilizada. Por omision: "local"
+jerarquia = "local"
+# Ancho del arroyo, en metros (en cotos cerrados suele ser de 7 a 9). De 4 a 30. Por omision: 7.6
+arroyo = 7.6
+# Ancho de cada banqueta, en metros. De 0 a 8. Por omision: 1.2
+banqueta = 1.2
+# Banqueta en 1 o en 2 lados (0 = sin banqueta). Opciones: 0, 1, 2. Por omision: 2
+lados_banqueta = 2
+
+# ---------------------------------------------------------------- NOMBRES DE CALLES
+# Elija un tema o escriba sus propios nombres; asi ningun plano sale con "CALLE 1".
+[calles]
+# Tema de los nombres. Se usa solo si la lista "nombres" esta vacia. Temas: egipcio, griego, celta, romano, prehispanico, arboles, flores, aves, volcanes, rios. Por omision: ""
+tema = "arboles"
+# Nombre de la avenida de ingreso. "" = el primero del tema. Por omision: ""
+avenida = ""
+# Nombres propios de las calles, en orden. [] = se toman del tema. Por omision: []
+nombres = []
+
+# ---------------------------------------------------------------- PAVIMENTO (se revisa con AASHTO 93 por tipo de calle)
+[pavimento]
+# Superficie de rodamiento. Opciones: empedrado, adoquin, asfalto, concreto, hibrido. Por omision: "empedrado"
+tipo = "empedrado"
+# CBR de la subrasante, en %. De 1 a 100. SUPUESTO: confirmar con el estudio de mecanica de suelos. Por omision: 5.0
+cbr = 5.0
+# Ejes equivalentes de 8.2 t en la vida util, avenida. De 1000 a 1e+08. SUPUESTO: confirmar con el estudio de transito. Por omision: 200000.0
+esal_avenida = 200000.0
+# Ejes equivalentes de 8.2 t en la vida util, calles locales. De 1000 a 1e+08. SUPUESTO: confirmar con el estudio de transito. Por omision: 50000.0
+esal_calle = 50000.0
+
+# ---------------------------------------------------------------- GEOCELDA
+[geocelda]
+# Si el pavimento lleva geocelda. Por omision: true
+lleva = true
+# Capa donde se coloca. Se recomienda la base, sobre geotextil. Opciones: base, subbase. Por omision: "base"
+capa = "base"
+
+# ---------------------------------------------------------------- INGENIERIAS: agua potable, drenaje, pluvial, electrica y alumbrado
+# Son valores de anteproyecto: sustituyalos por los de la factibilidad del organismo operador y de CFE.
+[ingenierias]
+# Habitantes por vivienda. De 1 a 12. SUPUESTO: confirmar con el organismo operador de agua. Por omision: 5.0
+habitantes_por_vivienda = 5.0
+# Dotacion de agua potable, en litros por habitante al dia. De 50 a 600. SUPUESTO: confirmar con el organismo operador de agua. Por omision: 300.0
+dotacion = 300.0
+# Parte de la dotacion que llega al drenaje (0.80 = 80 %). De 0.5 a 1. Por omision: 0.8
+aportacion = 0.8
+# Intensidad de lluvia de diseno, en mm por hora. De 10 a 400. SUPUESTO: confirmar con el estudio hidrologico o las isoyetas de la SICT. Por omision: 80.0
+intensidad_lluvia = 80.0
+# Coeficiente de escurrimiento (de 0 a 1). De 0.05 a 1. Por omision: 0.75
+coeficiente_escurrimiento = 0.75
+# Demanda electrica por vivienda, en kVA. De 0.3 a 25. SUPUESTO: confirmar con la factibilidad de CFE. Por omision: 1.5
+kva_por_vivienda = 1.5
+# Capacidad del transformador tipo, en kVA. De 10 a 500. SUPUESTO: confirmar con la factibilidad de CFE. Por omision: 100.0
+kva_transformador = 100.0
+# Caida de tension maxima en baja tension, en %. De 0.5 a 5. Por omision: 3.0
+caida_tension_max = 3.0
+# Potencia de cada luminaria, en watts. De 10 a 400. Por omision: 60.0
+watts_luminaria = 60.0
+# Separacion maxima entre postes de alumbrado, en metros. De 10 a 60. Por omision: 30.0
+separacion_luminarias = 30.0
+
+# ---------------------------------------------------------------- LECTURA DEL DXF (solo si sus capas tienen otros nombres)
+# Deje "" para que el programa las reconozca solo. Acepta parte del nombre: "PERIM" encuentra la capa 0-PERIMETRO.
+[dxf]
+# Capa del lindero del predio. Por omision: ""
+capa_poligono = ""
+# Capa de las curvas de nivel. Por omision: ""
+capa_curvas = ""
+# Capa de los puntos con cota. Por omision: ""
+capa_cotas = ""
+
+# ---------------------------------------------------------------- TRAZO
+[trazo]
+# auto = el programa prueba varias trazas y elige la de mejor puntaje. Opciones: auto, todos, urbanista, ordenado, hibrido, organico. Por omision: "auto"
+modo = "auto"
+# Trazas organicas a probar cuando las ordenadas no dan (mas variantes = mas minutos). De 1 a 12. Por omision: 4
+variantes_organico = 3
+
+# ---------------------------------------------------------------- AVANZADO: cualquier otro criterio de los programas, con su nombre interno.
+# La lista completa y sus valores por omision se ven con:  python3 fraccionar.py --parametros
+# Ejemplo:
+#   [avanzado.lotificacion]
+#   lote_fondo_max = 30.0
+#   [avanzado.planos]
+#   manning = 0.010

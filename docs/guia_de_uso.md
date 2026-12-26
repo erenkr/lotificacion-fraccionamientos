@@ -411,8 +411,8 @@ La carpeta `salida/NOMBRE_DEL_PROYECTO` queda así:
 |---|---|---|
 | `RESUMEN.html` | Números clave, imagen de la lotificación, puntos por revisar, observaciones, avisos y supuestos. **Empieza por aquí** | Doble clic (navegador) |
 | `RESUMEN.txt` | Lo mismo, en texto | Bloc de notas |
-| `01_Planos_PDF` | Los 11 planos en PDF, el juego completo en un solo PDF (`NOMBRE_planos.pdf`) y tres imágenes rápidas | Lector de PDF |
-| `02_Planos_DXF` | Los 11 planos y el DXF de la lotificación, para editar | AutoCAD |
+| `01_Planos_PDF` | Los 12 planos en PDF, el juego completo en un solo PDF (`NOMBRE_planos.pdf`) y tres imágenes rápidas | Lector de PDF |
+| `02_Planos_DXF` | Los 12 planos y el DXF de la lotificación, para editar | AutoCAD |
 | `03_Memorias_de_calculo` | 5 memorias en Word y el libro de cálculo en Excel | Word y Excel |
 | `04_Cuadros_de_areas` | Dos libros de Excel con los cuadros | Excel |
 | `05_Programas` | Copia de los programas y del archivo de parámetros con que se calculó | — |

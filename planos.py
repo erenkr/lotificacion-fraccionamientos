@@ -559,6 +559,17 @@ class Plano:
                 vistos.add(v["calle"])
                 m = v["geom"].interpolate(0.35, normalized=True)
                 self.texto(v["calle"], m.x, m.y - 0.2, 2.0, "VIAL-NOMBRE", rot=rot_de(v["geom"]))
+        self.capa("SALIDAS", 1)  # accesos marcados por el usuario en el DXF: se rotulan en todas las laminas
+        c0 = E["site"].centroid
+        for d_ in (E.get("salidas") or []):
+            if not isinstance(d_, dict) or d_.get("x") is None:
+                continue
+            x_, y_ = float(d_["x"]), float(d_["y"])
+            ux, uy = x_ - c0.x, y_ - c0.y
+            n_ = math.hypot(ux, uy) or 1.0
+            ux, uy = ux / n_, uy / n_
+            self.linea([(x_ + ux * 1.0 - uy * 2.0, y_ + uy * 1.0 + ux * 2.0), (x_ + ux * 1.0 + uy * 2.0, y_ + uy * 1.0 - ux * 2.0), (x_ + ux * 5.0, y_ + uy * 5.0)], "SALIDAS", True)
+            self.texto(str(d_.get("rotulo") or "SALIDA %s" % d_.get("numero", "")), x_ + ux * 9.0, y_ + uy * 9.0, 2.2, "SALIDAS")
         self._registrar("dibujo", "planta", E["site"].bounds, i0, j0, k0)
         self._pie = True  # el norte, el croquis, la simbologia, el pie de plano y el marco se colocan al componer la lamina
 

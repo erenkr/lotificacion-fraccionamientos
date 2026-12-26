@@ -28,7 +28,7 @@ Resultado de las rondas de revisión por especialidad (urbanismo, vialidad, hidr
 ### Cambiado
 
 - **Terracerías unificadas.** Un solo cálculo, a subrasante, con despalme, abundamiento y compactación, alimenta el resumen, los planos N-R-01 y PAV-01, el Excel y la memoria en Word.
-- **Láminas sin encimados.** Cuadros, notas y pie de plano se colocan donde no se enciman, en cualquier tamaño de predio; se comprueba en las 11 láminas.
+- **Láminas sin encimados.** Cuadros, notas y pie de plano se colocan donde no se enciman, en cualquier tamaño de predio; se comprueba en las 12 láminas.
 - Rasantes con pendiente mínima de 0.5 %, obligada en todos los tramos; el terraplén que resulte se reporta.
 - Alumbrado: los postes se llevan al lindero entre dos lotes y se agregan los necesarios para no rebasar la separación máxima.
 - El polígono del predio ya no se confunde con una curva de nivel cerrada: una polilínea cerrada con elevación nunca se toma como predio, y el programa avisa qué capa eligió y qué entidades no leyó.

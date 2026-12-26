@@ -263,6 +263,25 @@ def _n(v, dec=2):
         return "s/d"
 
 
+def _cuenta(x):
+    """Numero de casos de una alerta que puede venir como entero, lista o diccionario por tipo."""
+    if isinstance(x, dict):
+        return sum(_cuenta(v) for v in x.values())
+    if isinstance(x, (list, tuple)):
+        return len(x)
+    try:
+        return int(x or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _metros(x):
+    try:
+        return "%.1f" % float(x) if float(x) > 0.05 else None
+    except (TypeError, ValueError):
+        return None
+
+
 def armar_resumen(ctx):
     """Junta en un solo diccionario lo que va al RESUMEN: numeros clave, puntos por revisar, observaciones, avisos y supuestos."""
     r, pj, par = ctx["res"] or {}, ctx["planos"] or {}, ctx["par"]
@@ -316,10 +335,12 @@ def armar_resumen(ctx):
                           (s.get("revisar"), "%s tramos de drenaje por revisar (plano DS-01)."), (s.get("carcamos"), "%s cárcamo(s) de bombeo en el drenaje."),
                           (a.get("fuera"), "%s cruceros de agua fuera del rango de presión (plano AP-01)."), (e.get("cruzan_lotes"), "%s líneas eléctricas cruzan lotes."),
                           (a.get("hidrantes_revisar"), "%s hidrantes sobre tubería menor a la mínima para incendio (plano AP-01)."),
+                          (_cuenta(e.get("cruces_sobre_lotes")), "%s tramo(s) de la red eléctrica o de alumbrado pasan sobre lotes."),
+                          (_cuenta(e.get("choques_entre_equipos")), "%s pares de postes, registros o transformadores a menos de la separación mínima."),
+                          (_cuenta(e.get("equipos_sobre_otras_redes")), "%s equipos eléctricos encima de pozos, cruceros o hidrantes."),
                           (s.get("hondos"), "%s pozos de visita rebasan la profundidad máxima (plano DS-01)."),
-                          (s.get("pozos_intermedios_emisor"), "%s pozo(s) intermedio(s) del emisor declarados y no dibujados (plano DS-01)."),
-                          (s.get("en_zona_federal"), "El drenaje cruza zona federal (%s m): requiere permiso de CONAGUA o reubicar el punto de vertido."),
-                          (a.get("en_zona_federal"), "La red de agua cruza zona federal (%s m): requiere permiso de CONAGUA."),
+                          (_metros(s.get("en_zona_federal")), "El drenaje cruza zona federal (%s m): requiere permiso de CONAGUA o reubicar el punto de vertido."),
+                          (_metros(a.get("en_zona_federal")), "La red de agua cruza zona federal (%s m): requiere permiso de CONAGUA."),
                           (e.get("dv_fuera"), "%s circuitos de baja tensión rebasan la caída de tensión."), (e.get("mt_sin_conectar"), "%s transformadores sin liga de media tensión."),
                           (e.get("acom_fuera"), "%s acometidas fuera de la longitud máxima."), (e.get("al_fuera"), "%s circuitos de alumbrado rebasan la caída de tensión.")]:
             if cond:

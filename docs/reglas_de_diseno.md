@@ -98,7 +98,7 @@ La herramienta no sustituye la lectura de la norma ni el dictamen de la autorida
 | **Pendiente mínima obligada** en todos los tramos, para que el agua corra. Donde el terreno no la da, se logra con terraplén, que se reporta | 0.5 % | Criterio | `pend_min` (en el `.toml`: `[vialidades] pendiente_minima`) |
 | Curvas verticales en los quiebres. El K mínimo sale de la velocidad de proyecto, con la tabla del manual de proyecto geométrico de la SCT que trae el programa | 30 km/h en calle local, 40 km/h en avenida | Norma de referencia + supuesto de velocidad | `vel_local`, `vel_avenida`, `kv_*` |
 | Meseta antes de desembocar en la avenida | 6 m | Criterio | `meseta_largo` |
-| Los cruces con quiebre de pendiente llevan transición (meseta y curva vertical). Se verifica si cabe y se dibuja punteada en los perfiles de N-R-01 | Quiebre mayor a 0.5 % | Criterio | `quiebre_tol` |
+| La calle que baja desde la avenida empata con una sola curva vertical, siempre bajando; en la que sube, el quiebre se deja y se reporta con su valor, porque suavizarlo crearía un columpio | Quiebre mayor a 0.5 % | Criterio | `quiebre_tol` |
 | **Cadenamientos solo en el plano de rasantes** (N-R-01), a cada 20 m. Los demás planos no los llevan, para no encimar información | — | Criterio | — |
 | Terracerías calculadas a subrasante, por promedio de áreas extremas, con despalme, abundamiento y compactación | 0.20 m; 1.25; 0.90 | Supuesto; confirma con mecánica de suelos | `despalme`, `abundamiento`, `compactacion` |
 | Un solo cálculo de terracerías para el resumen, los planos, el Excel y la memoria | — | Criterio | — |

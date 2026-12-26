@@ -57,7 +57,8 @@ Todos los planos llevan el dibujo original del predio de fondo, en tono tenue (e
 |---|---|---|---|
 | LOT-01 | Manzanero y lotificación | Manzanas y lotes numerados, usos, cuadro de manzanas y cuadro de áreas | Que la traza y el número de lotes sean lo que esperabas |
 | VTRA-01 | Vialidades | Ejes de calle con su tramo, jerarquía y sección; radios de retorno; cuadro de vialidades; secciones tipo acotadas | Secciones contra lo que pide el municipio |
-| N-R-01 | Niveles y rasantes | Planta con cadenamientos a cada 20 m; perfiles longitudinales (terreno y rasante) de cada calle, con las transiciones de los cruces en línea punteada; cuadro de cruceros y cuadro de puntos bajos | Pendientes, cortes y terraplenes; a dónde sale el agua de cada punto bajo |
+| N-R-01 | Niveles y rasantes, planta | Planta con cadenamientos a cada 20 m, cotas en los cruces, cuadro de cruceros y cuadro de puntos bajos | Cotas de rasante en cada cruce; a dónde sale el agua de cada punto bajo |
+| N-R-02 | Niveles y rasantes, perfiles | Perfil longitudinal (terreno y rasante) de cada calle, con pendientes, curvas verticales y quiebres que quedan sin curva, con su valor | Pendientes, cortes y terraplenes; los quiebres señalados junto a la avenida |
 | ACD-01 | Áreas de cesión | Cada polígono de cesión con su superficie; cuadro de áreas de cesión | Que la cesión sume el porcentaje requerido y tenga frente a calle |
 | DS-01 | Drenaje sanitario | Atarjeas y colectores por vialidad, con diámetro, longitud y pendiente por tramo; pozos de visita; cuadro de pozos y resumen de la red | Tramos marcados REVISAR; profundidad de pozos; punto de descarga |
 | AP-01 | Agua potable | Red por vialidad con diámetros; hidrantes contra incendio (H); resumen de la red | Presiones; la fuente es un tanque supuesto |

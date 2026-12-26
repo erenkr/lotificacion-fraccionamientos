@@ -674,7 +674,7 @@ def cuadros(E, Q, ruta):
             if isinstance(v, (int, float)) or (isinstance(v, str) and v.startswith("=")):
                 x.number_format = "0.00%" if j in pct else num
 
-    uso = E["P"]["zona"]
+    uso = E["P"].get("zona_rotulo") or E["P"]["zona"]
     lot = sorted(E["lotes"], key=lambda l: (l["mz"], l["num"]))
     # --- Tabla de Manzanas (manzana, lote, uso, superficie)
     wm = wb.active; wm.title = "Tabla de Manzanas"

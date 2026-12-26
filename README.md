@@ -9,7 +9,7 @@ Está pensada para ingenieros civiles, arquitectos y urbanistas. No hace falta s
 **Sí hace**
 
 - Traza vialidades, manzanas, lotes, áreas de cesión, comercio e infraestructura, y prueba varias trazas para quedarse con la mejor.
-- Entrega 11 planos (lotificación, vialidades, rasantes, cesiones, drenaje sanitario, agua potable, media tensión, baja tensión, alumbrado, escurrimientos y pavimentos) en lámina estándar y escala normalizada, en DXF y PDF, y un PDF único con el juego completo.
+- Entrega 12 planos (lotificación, vialidades, rasantes, cesiones, drenaje sanitario, agua potable, media tensión, baja tensión, alumbrado, escurrimientos y pavimentos) en lámina estándar y escala normalizada, en DXF y PDF, y un PDF único con el juego completo.
 - Entrega 5 memorias de cálculo en Word y los cuadros de áreas y el libro de cálculo en Excel, con fórmulas.
 - Marca cada revisión como CUMPLE o REVISAR y lista las observaciones que encontró.
 
@@ -43,6 +43,8 @@ Resultado sobre el predio de muestra incluido (`ejemplos/predio_ejemplo.dxf`, un
 **Lotificación**
 
 ![Lotificación del predio de ejemplo](docs/lotificacion.jpg)
+
+![Plano manzanero del predio de ejemplo, en lámina](docs/manzanero.jpg)
 
 **Rasantes y perfiles**
 
@@ -105,7 +107,7 @@ Calcula todo y deja el paquete de entrega:
 | Carpeta o archivo | Contenido |
 |---|---|
 | `RESUMEN.html` y `RESUMEN.txt` | Números clave, puntos por revisar, observaciones y supuestos. Empieza por aquí |
-| `01_Planos_PDF` | Los 11 planos en PDF y el juego completo en un solo PDF, con índice |
+| `01_Planos_PDF` | Los 12 planos en PDF y el juego completo en un solo PDF, con índice |
 | `02_Planos_DXF` | Los planos para AutoCAD |
 | `03_Memorias_de_calculo` | 5 memorias en Word y el libro de cálculo en Excel |
 | `04_Cuadros_de_areas` | Cuadros de áreas en Excel |
@@ -149,7 +151,7 @@ Para quien modifica el programa:
 ```bash
 pip install pytest
 python -m pytest            # pruebas rápidas (segundos)
-python -m pytest -m slow    # regresión completa: lotificación del ejemplo y revisión de las 11 láminas
+python -m pytest -m slow    # regresión completa: lotificación del ejemplo y revisión de las 12 láminas
 ```
 
 `python revisar_laminas.py` recibe los mismos argumentos que `planos.py` y avisa si algún cuadro o el pie de plano se enciman.

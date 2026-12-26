@@ -24,7 +24,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["motor", "trazo_organico", "planos", "memorias", "revisar_laminas"]
+py-modules = ["motor", "trazo_organico", "planos", "memorias", "revisar_laminas", "entradas", "fraccionar"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

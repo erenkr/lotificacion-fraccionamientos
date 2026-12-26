@@ -1266,9 +1266,20 @@ def _construir(site, campo, acceso, P, red, etiqueta, obj_b_fix=None, nb_fix=Non
                 glorieta=red.get("glorieta"), islas=list(islas) + list(islas_v), puentes=puentes, resid=resid, zr=zr, finales=finales, acceso=acceso, obs=obs, res=res, P=P)
 
 
+# Parametros de rasantes y terracerias (se declaran junto a su funcion). kv_* en None: el K minimo de curva vertical sale de la tabla de la SCT
+# segun la velocidad de proyecto (planos.KV_SCT); si se captura un numero, manda lo capturado. Lo marcado "supuesto" lo confirma el proyectista.
+DEF.update({"kv_cresta": None, "kv_columpio": None, "kv_cresta_avenida": None, "kv_columpio_avenida": None,
+            "vel_local": 30.0, "vel_avenida": 40.0,  # supuesto: velocidad de proyecto (km/h) por tipo de calle
+            "despalme": 0.20, "abundamiento": 1.25, "compactacion": 0.90,  # supuestos: despalme (m), m3 sueltos por m3 en banco, m3 compactos por m3 en banco
+            "quiebre_tol": 0.5, "meseta_largo": 6.0})  # supuestos: quiebre en cruce que no pide curva (%) y meseta antes de la avenida (m)
+
+
 def rasantes(S):
     """Rasante de toda la red con pendiente maxima por jerarquia, equilibrando corte y relleno:
-    promedio de las envolventes superior e inferior de pendiente limitada sobre el terreno natural."""
+    promedio de las envolventes superior e inferior de pendiente limitada sobre el terreno natural.
+    Dentro de cada tramo: una o dos pendientes, sin bordos ni columpios, pendiente minima obligada (pend_min) y curva vertical
+    con el K minimo en el quiebre. Las terracerias salen de planos.terracerias (a subrasante), la misma funcion de planos y memorias."""
+    import planos as PLN
     campo, P, ds = S["campo"], S["P"], 5.0
     idx, X, lk, tr = {}, [], [], []
     for v in S["vias"]:
@@ -1362,11 +1373,22 @@ def rasantes(S):
         gmx = JERARQ[v["jer"]]["pend"] / 100
         recta = za + (zb - za) * sx / max(Lg, 1e-9)
         mejor, cmej, piv = recta, float(np.abs(recta - zt[ii]).sum()), None
+        pmn = P["pend_min"] / 100
+        sg_ = 1.0 if zb >= za else -1.0
+        v["pmin_ok"] = bool(abs(zb - za) >= pmn * Lg - 1e-9)  # el desnivel entre los cruces alcanza para dar la pendiente minima sin columpio ni bordo
+        kc_, ks_, lmin_, _vel, _fk = PLN.kv_vial(P, v.get("tipo") == "C")  # la avenida se recorre mas rapido: pide curva mas larga
         if Lg >= P["rasante_piv_min"] and n_ >= 6:  # un punto de inflexion (dos pendientes) cuando ahorra terracerias
             for k in range(3, n_ - 2):
                 s_ = sx[k]
-                zp = float(np.clip(zt[ii][k], min(za, zb), max(za, zb)))
+                lo_, hi_ = min(za, zb), max(za, zb)
+                if v["pmin_ok"]:  # pendiente minima obligada en las dos tangentes, en el sentido del tramo
+                    q1, q2 = za + sg_ * pmn * s_, zb - sg_ * pmn * (Lg - s_)
+                    lo_, hi_ = min(q1, q2), max(q1, q2)
+                zp = float(np.clip(zt[ii][k], lo_, hi_))
                 zp = float(np.clip(zp, max(za - gmx * s_, zb - gmx * (Lg - s_)), min(za + gmx * s_, zb + gmx * (Lg - s_))))
+                Aq = abs((zb - zp) / (Lg - s_) - (zp - za) / s_) * 100
+                if Aq > 0.3 and max(lmin_, (kc_ if (zb - zp) / (Lg - s_) < (zp - za) / s_ else ks_) * Aq) > 2 * min(s_, Lg - s_) + 1e-6:
+                    continue  # la curva vertical con el K minimo no cabe en el tramo: ese quiebre no se usa
                 cand = np.where(sx <= s_, za + (zp - za) * sx / s_, zp + (zb - zp) * (sx - s_) / (Lg - s_))
                 c_ = float(np.abs(cand - zt[ii]).sum())
                 if c_ < 0.85 * cmej:
@@ -1377,34 +1399,45 @@ def rasantes(S):
             g1, g2 = (zp - za) / sp_, (zb - zp) / (Lg - sp_)
             A_ = abs(g2 - g1) * 100
             if A_ > 0.3:
-                av_ = "_avenida" if v.get("tipo") == "C" else ""  # la avenida se recorre mas rapido: pide curva mas larga
-                K_ = P["kv_cresta" + av_] if g2 < g1 else P["kv_columpio" + av_]
-                Lcv = min(max(P["cv_min"], K_ * A_), 2 * min(sp_, Lg - sp_))
+                K_ = kc_ if g2 < g1 else ks_
+                Lcv = min(max(lmin_, K_ * A_), 2 * min(sp_, Lg - sp_))
                 s0_ = sp_ - Lcv / 2
                 m_ = (sx >= s0_) & (sx <= sp_ + Lcv / 2)
                 mejor = mejor.copy()
                 mejor[m_] = (zp - g1 * Lcv / 2) + g1 * (sx[m_] - s0_) + (g2 - g1) / (2 * Lcv) * (sx[m_] - s0_) ** 2
-                v["cv"] = dict(s=sp_, z=zp, g1=g1 * 100, g2=g2 * 100, L=Lcv, K=Lcv / A_, tipo="cresta" if g2 < g1 else "columpio", K_min=K_)
+                v["cv"] = dict(s=sp_, z=zp, g1=g1 * 100, g2=g2 * 100, L=Lcv, K=Lcv / A_, tipo="cresta" if g2 < g1 else "columpio", K_min=K_, L_min=lmin_,
+                               vel=_vel, fuente=_fk, ok=bool(Lcv / A_ >= K_ - 1e-6))
         zr[ii] = mejor
-    tc = tf = 0.0
     for v, (ids, d) in zip(S["vias"], tr):
         h = zr[ids] - zt[ids]
         gr = np.abs(np.diff(zr[ids])) / d * 100 if len(ids) > 1 else np.zeros(1)
         gt = np.abs(np.diff(zt[ids])) / d * 100 if len(ids) > 1 else np.zeros(1)
-        hm = (h[:-1] + h[1:]) / 2 if len(ids) > 1 else h
         v["ras_max"], v["ras_min"], v["tn_max"] = float(gr.max()), float(gr.min()), float(gt.max())
-        v["corte"] = float(np.sum(np.clip(-hm, 0, None)) * d * v["R"]); v["relleno"] = float(np.sum(np.clip(hm, 0, None)) * d * v["R"])
         v["h_corte"], v["h_relleno"] = float(max(0.0, -h.min())), float(max(0.0, h.max()))
         v["perfil"] = [(X[i], float(zt[i]), float(zr[i])) for i in ids]
-        tc += v["corte"]; tf += v["relleno"]
-    S["res"]["corte"], S["res"]["relleno"] = tc, tf
+    # terracerias a subrasante con la estructura de pavimento por omision de planos.py (planos.py las recalcula igual con el pavimento elegido)
+    TE = PLN.terracerias(S["vias"], P, dict(PLN.DEF, talud=P["talud"]))["tot"]
+    S["res"]["corte"], S["res"]["relleno"] = TE["corte"], TE["terraplen"]
+    S["res"]["despalme"], S["res"]["balance_terracerias"], S["res"]["prestamo"], S["res"]["sobrante_suelto"] = TE["despalme"], TE["balance"], TE["prestamo"], TE["sobrante"]
+    for v in S["vias"]:
+        cv = v.get("cv")
+        if cv and not cv["ok"]:
+            S["obs"].append("ALERTA %s: la curva vertical en %s se recorto a %.1f m por falta de espacio y queda con K = %.1f, menor al minimo de %.1f; alargar el tramo o suavizar el quiebre." % (
+                v["id"], cv["tipo"], cv["L"], cv["K"], cv["K_min"]))
+    TR = [q for q in PLN.transiciones(S["vias"], P) if q["L"] > 0]
+    if TR:
+        mal_ = [q for q in TR if not q["ok"]]
+        S["obs"].append("Cruces: %d quiebres de pendiente mayores a %.1f %% entre tramos o al desembocar en la avenida piden curva vertical o meseta en el ejecutivo (detalle en el plano N-R-01)%s." % (
+            len(TR), P["quiebre_tol"], ("; en %d no cabe la curva: %s" % (len(mal_), ", ".join(sorted({"%s-%s" % (q["a"], q["b"]) for q in mal_})))) if mal_ else ""))
     for v in S["vias"]:
         hmx = max(v["h_corte"], v["h_relleno"])
         if hmx > P["altura_max_talud"]:
             S["obs"].append("%s (%s): %s de hasta %.1f m; con talud %.1f:1 ocupa %.1f m por lado o requiere muro." % (
                 v["id"], v["jer"], "corte" if v["h_corte"] >= v["h_relleno"] else "terraplen", hmx, P["talud"], hmx * P["talud"]))
-        if v["long"] > 30 and v["ras_min"] < P["pend_min"]:
-            S["obs"].append("%s: tramo de rasante con pendiente menor a %.1f %%; revisar escurrimiento pluvial." % (v["id"], P["pend_min"]))
+        if v["long"] > 10 and v["ras_min"] < P["pend_min"] - 0.005:
+            dz_ = abs(v["perfil"][-1][2] - v["perfil"][0][2])
+            S["obs"].append("%s: la rasante queda con pendiente menor a la minima de %.1f %% (desnivel de %.2f m en %.0f m entre sus cruces%s); revisar el escurrimiento pluvial o mover la cota de los cruces." % (
+                v["id"], P["pend_min"], dz_, v["long"], ", no alcanza sin hacer columpio o bordo" if not v.get("pmin_ok", True) else ""))
 
 
 def cortar_area(poly, a):
